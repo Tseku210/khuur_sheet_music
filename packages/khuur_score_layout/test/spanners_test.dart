@@ -591,6 +591,123 @@ void main() {
         );
       }
     });
+
+    group("in a staff's only voice", () {
+      bool isBelow(CurveDraw slur, Box first, Box last) =>
+          slur.start.y > first.bottom &&
+          slur.end.y > last.bottom &&
+          slur.control1.y > slur.start.y &&
+          slur.control2.y > slur.end.y;
+      bool isAbove(CurveDraw slur, Box first, Box last) =>
+          slur.start.y < first.top &&
+          slur.end.y < last.top &&
+          slur.control1.y < slur.start.y &&
+          slur.control2.y < slur.end.y;
+
+      for (final (stems, pitches, below) in [
+        ('all up', ['E4', 'G4', 'F4'], true),
+        ('all down', ['C5', 'E5', 'D5'], false),
+        ('up and down', ['G4', 'D5', 'G4'], false),
+      ]) {
+        test('a slur over stems that point $stems is drawn '
+            '${below ? 'below, on the side of the heads' : 'above'}', () {
+          final base = scoreOf([
+            [
+              for (final (i, pitch) in pitches.indexed) chordOf(i + 1, pitch),
+              restOf(4, NoteValue.quarter),
+            ],
+          ]);
+          final score = withSlur(
+            base,
+            pointAt(base, 0, Moment.zero),
+            pointAt(base, 0, at(2, 4)),
+          );
+          final sheet = sheetOf(score);
+          expectInsideBands(sheet);
+          final system = sheet.systemAt(0);
+          final first = headOf(system, noteRef(score, 0, 1));
+          final last = headOf(system, noteRef(score, 0, 3));
+
+          expect(
+            curvesOf(system).single,
+            predicate<CurveDraw>(
+              (slur) => (below ? isBelow : isAbove)(slur, first, last),
+              below ? 'lies below its heads' : 'lies above its heads',
+            ),
+          );
+        });
+      }
+
+      test('a slur over a barline between two stems-up bars is drawn below '
+          'in both, on one system and on two', () {
+        final base = scoreOf([quartersOf(1, 'G4'), quartersOf(5, 'F4')]);
+        final score = withSlur(
+          base,
+          pointAt(base, 0, at(2, 4)),
+          pointAt(base, 1, at(1, 4)),
+        );
+        final from = noteRef(score, 0, 3);
+        final to = noteRef(score, 1, 6);
+
+        final one = sheetOf(score);
+        expectInsideBands(one);
+        expect(one.systemCount, 1);
+        final system = one.systemAt(0);
+        expect(
+          isBelow(
+            curvesOf(system).single,
+            headOf(system, from),
+            headOf(system, to),
+          ),
+          isTrue,
+        );
+
+        final two = sheetOf(score, width: narrow);
+        expectInsideBands(two);
+        expect(two.systemCount, 2);
+        final leaving = curvesOf(two.systemAt(0)).single;
+        final arriving = curvesOf(two.systemAt(1)).single;
+        expect(
+          leaving.start.y,
+          greaterThan(headOf(two.systemAt(0), from).bottom),
+        );
+        expect(leaving.control1.y, greaterThan(leaving.start.y));
+        expect(arriving.end.y, greaterThan(headOf(two.systemAt(1), to).bottom));
+        expect(arriving.control2.y, greaterThan(arriving.end.y));
+      });
+
+      test('a slur over four bars changes side in every bar when an edit '
+          'turns the stems of one of them', () {
+        final base = scoreOf([
+          for (var bar = 0; bar < 4; bar++) quartersOf(bar * 4 + 1, 'G4'),
+        ]);
+        final below = withSlur(
+          base,
+          pointAt(base, 0, Moment.zero),
+          pointAt(base, 3, at(3, 4)),
+        );
+        final above = fill(below, 2, quartersOf(9, 'D5'));
+        bool bulgesDown(CurveDraw slur) =>
+            slur.control1.y > slur.start.y && slur.control2.y > slur.end.y;
+        Iterable<CurveDraw> slursOf(SheetLayout sheet) => [
+          for (var i = 0; i < sheet.systemCount; i++)
+            ...curvesOf(sheet.systemAt(i)),
+        ];
+
+        for (final width in [wide, narrow]) {
+          final sheet = sheetOf(below, width: width);
+          expect(slursOf(sheet).map(bulgesDown), everyElement(isTrue));
+
+          final turned = sheet.update(above);
+          expectSameSheet(turned, sheetOf(above, width: width));
+          expect(slursOf(turned).map(bulgesDown), everyElement(isFalse));
+
+          final back = turned.update(below);
+          expectSameSheet(back, sheetOf(below, width: width));
+          expect(slursOf(back).map(bulgesDown), everyElement(isTrue));
+        }
+      });
+    });
   });
 
   group('lines', () {
