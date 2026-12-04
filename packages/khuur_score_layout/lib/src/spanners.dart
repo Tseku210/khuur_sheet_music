@@ -803,7 +803,11 @@ SpannerPiece _piece(
         ends.fold(math.min(x0, x1), (x, box) => math.min(x, box.left)),
         ends.fold(math.max(x0, x1), (x, box) => math.max(x, box.right)),
       );
-      final limit = clear + s * slurRise;
+      // An end stands [_slurGap] out from its chord, and its ink reaches
+      // half the slur's thickness further.
+      final limit =
+          clear +
+          s * math.max(slurRise, _slurGap + _inset(kind, style.font.defaults));
       double dy(PlacedChord? chord) {
         final heads = headsOf(chord);
         return heads == null

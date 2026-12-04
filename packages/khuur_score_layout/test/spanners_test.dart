@@ -4,6 +4,7 @@ import 'package:khuur_score_layout/src/drawable.dart';
 import 'package:khuur_score_layout/src/geometry.dart';
 import 'package:khuur_score_layout/src/glyphs.dart';
 import 'package:khuur_score_layout/src/sheet_layout.dart';
+import 'package:khuur_score_layout/src/smufl_font.dart';
 import 'package:khuur_score_layout/src/spanners.dart';
 import 'package:khuur_score_layout/src/style.dart';
 import 'package:khuur_score_layout/src/system_layout.dart';
@@ -590,6 +591,34 @@ void main() {
           reason: reason,
         );
       }
+    });
+
+    test('a slur under its notes whose ink is thicker than its arc is high '
+        'stays inside its band', () {
+      var score = fill(
+        scoreOf([quartersOf(1, 'D5')]),
+        0,
+        quartersOf(11, 'E4'),
+        slot: VoiceSlot.two,
+      );
+      score = withSlur(
+        score,
+        pointAt(score, 0, Moment.zero),
+        pointAt(score, 0, at(3, 4)),
+        voice: VoiceSlot.two,
+      );
+      final defaults = SmuflFont.bravura.defaults;
+
+      expectInsideBands(
+        sheetOf(
+          score,
+          style: EngravingStyle(
+            font: SmuflFont.bravura.copyWith(
+              defaults: defaults.copyWith(slurEndpointThickness: 8),
+            ),
+          ),
+        ),
+      );
     });
 
     group("in a staff's only voice", () {
