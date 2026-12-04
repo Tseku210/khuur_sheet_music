@@ -76,10 +76,11 @@ Side? slurOwnSide(Spanner slur) => switch (slur) {
 /// stems decide ([slurOwnSide]), as MuseScore 4 places a slur.
 ///
 /// Below, at the heads, when the stem of every chord the slur covers in
-/// the bar points up. Above when one points down, and when the staff holds
-/// two or more voices in the bar, where voice one keeps its slurs over its
-/// up stems. Null when the slur covers no chord here. A rest has no stem
-/// and asks nothing, and neither do the grace notes of a chord, which the
+/// the bar points up. Above when one points down, and when two or more
+/// voices of the staff have a chord under the slur, where voice one keeps
+/// its slurs over its up stems. Null when the slur covers no chord here. A
+/// rest has no stem and asks nothing, so a voice with only rests under the
+/// slur does not count. Neither do the grace notes of a chord, which the
 /// slur passes with the chord.
 ///
 /// A stem is read from the plan of its chord in [chords], the planned
@@ -94,15 +95,34 @@ Side? slurWish(
   final staff = view.staves
       .where((staff) => staff.source.staff == spanner.staff)
       .firstOrNull;
-  if (staff == null || staff.voices.isEmpty) {
+  if (staff == null) {
     return null;
   }
-  if (staff.voices.length >= 2) {
-    return Side.above;
-  }
-  final voice = staff.voices.single;
   final from = pieceStart(segment).at;
   final until = pieceEnd(segment, view.column.length).at;
+  Side? wish;
+  for (final voice in staff.voices) {
+    final asked = _voiceWish(voice, staff, chords, from: from, until: until);
+    if (asked == null) {
+      continue;
+    }
+    if (asked == Side.above || wish != null) {
+      return Side.above;
+    }
+    wish = asked;
+  }
+  return wish;
+}
+
+/// What the chords of [voice] with an onset from [from] to [until] ask of
+/// a slur over them, as [slurWish] reads one voice. Null when it has none.
+Side? _voiceWish(
+  VoiceView voice,
+  StaffView staff,
+  Map<EventId, PlacedChord>? chords, {
+  required Moment from,
+  required Moment until,
+}) {
   Map<EventId, StemSide>? beamed;
   Side? wish;
   for (final timed in voice.events) {

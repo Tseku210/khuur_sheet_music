@@ -1404,10 +1404,10 @@ XmlElement _el(
   Iterable<XmlNode> children = const [],
   Map<String, String?> attributes = const {},
 ]) => XmlElement(
-  XmlName.qualified(name),
+  XmlName.parts(name),
   [
     for (final MapEntry(:key, :value) in attributes.entries)
-      if (value != null) XmlAttribute(XmlName.qualified(key), _writable(value)),
+      if (value != null) XmlAttribute(XmlName.parts(key), _writable(value)),
   ],
   children,
 );
