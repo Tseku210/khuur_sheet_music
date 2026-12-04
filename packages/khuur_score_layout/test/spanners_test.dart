@@ -99,6 +99,75 @@ Iterable<double> ysOf(CurveDraw curve) => [
   for (var i = 0; i <= 20; i++) curve.pointAt(i / 20).y,
 ];
 
+bool isBelow(CurveDraw slur, Box first, Box last) =>
+    slur.start.y > first.bottom &&
+    slur.end.y > last.bottom &&
+    slur.control1.y > slur.start.y &&
+    slur.control2.y > slur.end.y;
+
+bool isAbove(CurveDraw slur, Box first, Box last) =>
+    slur.start.y < first.top &&
+    slur.end.y < last.top &&
+    slur.control1.y < slur.start.y &&
+    slur.control2.y < slur.end.y;
+
+/// A one-staff MusicXML file from another app with one bar per entry of
+/// [bars], each of quarters at its pitches, as `Step` and octave. The
+/// first note of all has [first] after its duration and the last of all
+/// has [last].
+String quartersXml(
+  List<List<String>> bars, {
+  required String first,
+  required String last,
+}) {
+  final count = bars.fold(0, (sum, bar) => sum + bar.length);
+  var index = 0;
+  String note(String pitch) {
+    final more = index == 0
+        ? first
+        : index == count - 1
+        ? last
+        : '';
+    index++;
+    return '<note><pitch><step>${pitch[0]}</step><octave>${pitch[1]}</octave>'
+        '</pitch><duration>1</duration>$more</note>';
+  }
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0">',
+    '<part-list><score-part id="P1"><part-name>Flute</part-name>',
+    '</score-part></part-list><part id="P1">',
+    for (final (number, bar) in bars.indexed) ...[
+      '<measure number="${number + 1}">',
+      if (number == 0) ...[
+        '<attributes><divisions>1</divisions><key><fifths>0</fifths></key>',
+        '<time><beats>${bar.length}</beats><beat-type>4</beat-type></time>',
+        '<clef><sign>G</sign><line>2</line></clef></attributes>',
+      ],
+      ...bar.map(note),
+      '</measure>',
+    ],
+    '</part></score-partwise>',
+  ].join();
+}
+
+/// A score read from [quartersXml] with a slur from its first note to its
+/// last whose start carries [attributes], such as ` placement="below"`.
+Score slurredXml(List<List<String>> bars, String attributes) =>
+    scoreFromMusicXml(
+      quartersXml(
+        bars,
+        first: '<notations><slur type="start"$attributes/></notations>',
+        last: '<notations><slur type="stop"/></notations>',
+      ),
+    );
+
+/// The boxes of the black noteheads of [system], from left to right.
+List<Box> headsOf(SystemLayout system) => [
+  for (final glyph in system.drawables.whereType<GlyphDraw>())
+    if (glyph.glyph == Glyph.noteheadBlack) glyph.bounds,
+]..sort((a, b) => a.left.compareTo(b.left));
+
 void main() {
   group('ties', () {
     test('a tie within a bar is one curve from the first head to the second, '
@@ -622,17 +691,6 @@ void main() {
     });
 
     group("in a staff's only voice", () {
-      bool isBelow(CurveDraw slur, Box first, Box last) =>
-          slur.start.y > first.bottom &&
-          slur.end.y > last.bottom &&
-          slur.control1.y > slur.start.y &&
-          slur.control2.y > slur.end.y;
-      bool isAbove(CurveDraw slur, Box first, Box last) =>
-          slur.start.y < first.top &&
-          slur.end.y < last.top &&
-          slur.control1.y < slur.start.y &&
-          slur.control2.y < slur.end.y;
-
       for (final (stems, pitches, below) in [
         ('all up', ['E4', 'G4', 'F4'], true),
         ('all down', ['C5', 'E5', 'D5'], false),
@@ -742,7 +800,7 @@ void main() {
           pointAt(base, 0, Moment.zero),
           pointAt(base, 3, at(3, 4)),
         );
-        final above = fill(below, 2, quartersOf(9, 'D5'));
+        final above = fill(below, 2, quartersOf(901, 'D5'));
         bool bulgesDown(CurveDraw slur) =>
             slur.control1.y > slur.start.y && slur.control2.y > slur.end.y;
         Iterable<CurveDraw> slursOf(SheetLayout sheet) => [
@@ -761,6 +819,84 @@ void main() {
           final back = turned.update(below);
           expectSameSheet(back, sheetOf(below, width: width));
           expect(slursOf(back).map(bulgesDown), everyElement(isTrue));
+        }
+      });
+    });
+
+    group('with a side of its own, as a MusicXML file gives it', () {
+      for (final (stems, pitches, side) in [
+        ('down', ['C5', 'E5', 'D5'], 'below'),
+        ('up', ['E4', 'G4', 'F4'], 'above'),
+      ]) {
+        test('a slur placed $side over stems that point $stems is drawn '
+            '$side', () {
+          final score = slurredXml([pitches], ' placement="$side"');
+          final sheet = sheetOf(score);
+          expectInsideBands(sheet);
+          final system = sheet.systemAt(0);
+          final heads = headsOf(system);
+
+          expect(
+            (side == 'below' ? isBelow : isAbove)(
+              curvesOf(system).single,
+              heads.first,
+              heads.last,
+            ),
+            isTrue,
+          );
+        });
+      }
+
+      test('a slur placed below over a barline is drawn below in both bars, '
+          'on one system and on two, though a stem in each points down', () {
+        final score = slurredXml([
+          ['C5', 'G4', 'G4', 'G4'],
+          ['G4', 'G4', 'G4', 'C5'],
+        ], ' placement="below"');
+        bool bulgesDown(CurveDraw slur) =>
+            slur.control1.y > slur.start.y && slur.control2.y > slur.end.y;
+
+        final one = sheetOf(score);
+        expectInsideBands(one);
+        expect(one.systemCount, 1);
+        final system = one.systemAt(0);
+        final heads = headsOf(system);
+        expect(
+          isBelow(curvesOf(system).single, heads.first, heads.last),
+          isTrue,
+        );
+
+        final two = sheetOf(score, width: narrow);
+        expectInsideBands(two);
+        expect(two.systemCount, 2);
+        expect(
+          [
+            for (var i = 0; i < 2; i++) ...curvesOf(two.systemAt(i)),
+          ].map(bulgesDown),
+          [true, true],
+        );
+      });
+
+      test('a slur placed below keeps its side in the bars an update keeps, '
+          'when an edit turns the stems of another bar under it', () {
+        final below = slurredXml([
+          for (var bar = 0; bar < 4; bar++) ['G4', 'G4', 'G4', 'G4'],
+        ], ' placement="below"');
+        final turned = fill(below, 2, quartersOf(901, 'D5'));
+        bool bulgesDown(CurveDraw slur) =>
+            slur.control1.y > slur.start.y && slur.control2.y > slur.end.y;
+
+        for (final width in [wide, narrow]) {
+          final sheet = sheetOf(below, width: width).update(turned);
+
+          expectSameSheet(sheet, sheetOf(turned, width: width));
+          expect(
+            [
+              for (var i = 0; i < sheet.systemCount; i++)
+                ...curvesOf(sheet.systemAt(i)),
+            ].map(bulgesDown),
+            everyElement(isTrue),
+          );
         }
       });
     });
