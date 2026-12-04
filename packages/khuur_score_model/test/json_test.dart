@@ -486,6 +486,9 @@ void main() {
     test('tells spanner kinds apart by any field or by type', () {
       const pairs = <(SpannerKind, SpannerKind)>[
         (Slur(dashed: true), Slur()),
+        (Slur(above: true), Slur()),
+        (Slur(above: false), Slur()),
+        (Slur(above: true), Slur(above: false)),
         (Hairpin(crescendo: true), Hairpin(crescendo: false)),
         (OctaveLine(OctaveShift.up8), OctaveLine(OctaveShift.down8)),
         (TempoLine.ritardando, TempoLine(text: 'rall.', factor: 0.75)),

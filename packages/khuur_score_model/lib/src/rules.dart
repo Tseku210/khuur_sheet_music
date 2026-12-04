@@ -169,7 +169,7 @@ Spanner endsHeld(Score score, Spanner spanner) {
   var to = spanner.last;
   var kind = spanner.kind;
   switch (kind) {
-    case Slur(:final dashed):
+    case Slur(:final dashed, :final above):
       final own = spanner.voice ?? VoiceSlot.one;
       if (first.voice == own && first.event is ChordEvent) {
         from = ScorePoint(from.measure, first.onset);
@@ -180,6 +180,7 @@ Spanner endsHeld(Score score, Spanner spanner) {
         kind = Slur(
           dashed: dashed,
           endVoice: last.voice == own ? null : last.voice,
+          above: above,
         );
       }
     case final Glissando line:
