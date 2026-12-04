@@ -732,6 +732,38 @@ void main() {
         );
       });
 
+      for (final (reach, last, below) in [
+        ('only rests of the second voice', 2, true),
+        ('a chord of the second voice', 3, false),
+      ]) {
+        test('a slur over stems-up notes in a bar of two voices that covers '
+            '$reach is drawn ${below ? 'below' : 'above'}', () {
+          final base = fill(
+            scoreOf([quartersOf(1, 'G4')]),
+            0,
+            [restOf(11, NoteValue.half), chordOf(12, 'C4'), chordOf(13, 'C4')],
+            slot: VoiceSlot.two,
+          );
+          final score = withSlur(
+            base,
+            pointAt(base, 0, Moment.zero),
+            pointAt(base, 0, at(last - 1, 4)),
+          );
+          final sheet = sheetOf(score);
+          expectInsideBands(sheet);
+          final system = sheet.systemAt(0);
+
+          expect(
+            (below ? isBelow : isAbove)(
+              curvesOf(system).single,
+              headOf(system, noteRef(score, 0, 1)),
+              headOf(system, noteRef(score, 0, last)),
+            ),
+            isTrue,
+          );
+        });
+      }
+
       test('a slur over four bars changes side in every bar when an edit '
           'turns the stems of one of them', () {
         final base = scoreOf([
