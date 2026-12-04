@@ -229,7 +229,7 @@ Map<SpannerId, Side?> crossingSlurWishes(MeasureView view) => {
 bool followsStemsOverBarline(Spanner spanner) =>
     spanner.kind is Slur &&
     spanner.first.measure != spanner.last.measure &&
-    slurVoiceSide(spanner) == null;
+    slurOwnSide(spanner) == null;
 
 /// Lays out [view] alone, for the cache.
 ///

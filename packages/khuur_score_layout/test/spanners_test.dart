@@ -847,6 +847,34 @@ void main() {
         });
       }
 
+      test('a slur of a second voice placed above is drawn above', () {
+        final base = fill(
+          scoreOf([quartersOf(1, 'D5')]),
+          0,
+          quartersOf(11, 'E4'),
+          slot: VoiceSlot.two,
+        );
+        final score = withSpanner(
+          base,
+          const Slur(above: true),
+          pointAt(base, 0, Moment.zero),
+          pointAt(base, 0, at(2, 4)),
+          voice: VoiceSlot.two,
+        );
+        final sheet = sheetOf(score);
+        expectInsideBands(sheet);
+        final system = sheet.systemAt(0);
+
+        expect(
+          isAbove(
+            curvesOf(system).single,
+            headOf(system, noteRef(score, 0, 11)),
+            headOf(system, noteRef(score, 0, 13)),
+          ),
+          isTrue,
+        );
+      });
+
       test('a slur placed below over a barline is drawn below in both bars, '
           'on one system and on two, though a stem in each points down', () {
         final score = slurredXml([
@@ -866,7 +894,9 @@ void main() {
           isTrue,
         );
 
-        final two = sheetOf(score, width: narrow);
+        // The flute's name is shorter than the clarinet's, so both bars fit
+        // in `narrow`.
+        final two = sheetOf(score, width: 40);
         expectInsideBands(two);
         expect(two.systemCount, 2);
         expect(

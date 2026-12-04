@@ -61,17 +61,19 @@ const double _voltaHook = 2;
 /// Clear space between a volta's line and its label.
 const double _voltaPad = 0.3;
 
-/// The side the voice of [slur] gives it in every bar, or null when its
-/// stems decide. A slur in voice two or four is below, and one in voice
-/// three is above. A slur in voice one, or in no voice, follows its stems
-/// by [slurWish].
-Side? slurVoiceSide(Spanner slur) => switch (slur.voice) {
-  null || VoiceSlot.one => null,
-  final voice => voice.stemsUp ? Side.above : Side.below,
+/// The side [slur] has in every bar whatever the stems under it, or null
+/// when its stems decide. A slur that names its side (`Slur.above`) is on
+/// that side. Of the others, a slur in voice two or four is below, and one
+/// in voice three is above. A slur in voice one, or in no voice, follows
+/// its stems by [slurWish].
+Side? slurOwnSide(Spanner slur) => switch (slur) {
+  Spanner(kind: Slur(:final above?)) => above ? Side.above : Side.below,
+  Spanner(voice: null || VoiceSlot.one) => null,
+  Spanner(:final voice?) => voice.stemsUp ? Side.above : Side.below,
 };
 
 /// The side the chords of one bar ask of the slur of [segment], whose
-/// stems decide ([slurVoiceSide]), as MuseScore 4 places a slur.
+/// stems decide ([slurOwnSide]), as MuseScore 4 places a slur.
 ///
 /// Below, at the heads, when the stem of every chord the slur covers in
 /// the bar points up. Above when one points down, and when the staff holds
@@ -1022,13 +1024,13 @@ List<SlurGround> _groundOf(
 /// The side the piece of [segment] in the bar of [view] reserves on and is
 /// drawn on. It is the same in every bar the spanner crosses.
 ///
-/// A slur's side comes from its voice ([slurVoiceSide]), or else from the
-/// stems of every chord it covers. A bar sees only its own stems, and a
-/// slur given one side in a stems-up bar and the other in a stems-down bar
-/// would have room on neither. So a slur that crosses a barline takes the
-/// side [slurSides] holds for it, which `SheetLayout` decides over all its
-/// bars before it lays out any of them. A slur inside one bar is not in
-/// [slurSides] and takes the side its bar asks for.
+/// A slur's side comes from the slur or its voice ([slurOwnSide]), or else
+/// from the stems of every chord it covers. A bar sees only its own stems,
+/// and a slur given one side in a stems-up bar and the other in a
+/// stems-down bar would have room on neither. So a slur that crosses a
+/// barline takes the side [slurSides] holds for it, which `SheetLayout`
+/// decides over all its bars before it lays out any of them. A slur inside
+/// one bar is not in [slurSides] and takes the side its bar asks for.
 Side _sideOf(
   SpannerSegment segment,
   MeasureView view,
@@ -1038,7 +1040,7 @@ Side _sideOf(
   final spanner = segment.spanner;
   return switch (spanner.kind) {
     Slur() =>
-      slurVoiceSide(spanner) ??
+      slurOwnSide(spanner) ??
           slurSides[spanner.id] ??
           slurSideFor(slurWish(segment, view, chords)),
     OctaveLine(:final shift) => shift.octaves > 0 ? Side.above : Side.below,
