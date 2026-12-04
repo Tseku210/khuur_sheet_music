@@ -76,7 +76,7 @@ The sheet stacks systems by planned height alone, so assembly must draw nothing 
 
 - Each bar reserves room in its staff's `Skyline` for every piece that crosses it, in a fixed order. Ties come first. Then come each staff's marks, its tuplets and its directions, then slurs and lines, then the marks over the top staff, and the volta goes outermost. The reserved room is part of the bar's reach, so the plan already holds it.
 - A stub stores both edges of the room it reserved, and assembly reads that room instead of working it out again.
-- A slur takes one side for its whole length, from the spanner alone (`curveSide`). It is above, and below in voices two and four. A side taken from each bar's stems could differ between bars and leave the slur with room on neither side.
+- A slur takes one side for its whole length. In voices two and four it is below, and in voice three above. In voice one it follows its stems, as in MuseScore 4: below, at the heads, when every stem under it points up, and above when one points down or when a bar under it holds two or more voices. A side taken from each bar's stems alone could differ between bars and leave the slur with room on neither side, so `SheetLayout` decides the side of a slur that crosses a barline over all its bars before it lays out any of them.
 
 Assembly fits each curve into its room, so a long slur is flatter than an engraver would draw it. A bar reserves room without seeing its neighbours, so a system can be a little taller than a whole-system solve would make it. Both costs buy heights that are known before anything is drawn.
 

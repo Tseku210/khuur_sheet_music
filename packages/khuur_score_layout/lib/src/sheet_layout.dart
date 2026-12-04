@@ -4,6 +4,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 
 import 'assembly.dart';
 import 'bar_layout.dart';
+import 'bar_space.dart' show Side;
 import 'breaking.dart';
 import 'chords.dart' show loneNote;
 import 'drawable.dart';
@@ -11,6 +12,7 @@ import 'geometry.dart';
 import 'hit.dart';
 import 'ink.dart';
 import 'signatures.dart';
+import 'spanners.dart' show bothWishes, slurSideFor;
 import 'style.dart';
 import 'system_layout.dart';
 import 'text.dart';
@@ -74,6 +76,7 @@ final class SheetLayout {
     required this.delta,
     required this._text,
     required this._bars,
+    required this._slurWishes,
     required this._breaks,
     required this._memo,
   });
@@ -89,11 +92,43 @@ final class SheetLayout {
         ? ScoreChanges.all(score)
         : score.changesSince(previous.score);
     final old = previous?._bars ?? const <MeasureId, BarLayout>{};
+    final oldWishes =
+        previous?._slurWishes ?? const <MeasureId, Map<SpannerId, Side?>>{};
+    bool isKept(MeasureId id) =>
+        old.containsKey(id) && !changes.relayout.contains(id);
+    final views = <MeasureId, MeasureView>{};
+    final slurWishes = <MeasureId, Map<SpannerId, Side?>>{};
+    final asked = <SpannerId, Side?>{};
+    for (final column in score.measures) {
+      final id = column.id;
+      final wishes = isKept(id)
+          ? oldWishes[id]
+          : score.spannersTouching(id).any(followsStemsOverBarline)
+          ? crossingSlurWishes(views[id] = score.measureView(id))
+          : null;
+      if (wishes != null && wishes.isNotEmpty) {
+        slurWishes[id] = wishes;
+        for (final MapEntry(key: slur, value: wish) in wishes.entries) {
+          asked[slur] = bothWishes(asked[slur], wish);
+        }
+      }
+    }
+    final slurSides = {
+      for (final MapEntry(key: slur, value: wish) in asked.entries)
+        slur: slurSideFor(wish),
+    };
     final bars = <MeasureId, BarLayout>{
       for (final column in score.measures)
         column.id: switch (old[column.id]) {
-          final kept? when !changes.relayout.contains(column.id) => kept,
-          _ => layoutBar(score.measureView(column.id), style, text),
+          final kept?
+              when isKept(column.id) && _keepsSlurSides(kept, slurSides) =>
+            kept,
+          _ => layoutBar(
+            views[column.id] ?? score.measureView(column.id),
+            style,
+            text,
+            slurSides: slurSides,
+          ),
         },
     };
     final lead =
@@ -124,6 +159,7 @@ final class SheetLayout {
       delta: _delta(previous, bars, breaks),
       text: text,
       bars: bars,
+      slurWishes: slurWishes,
       breaks: breaks,
       memo: {
         for (final MapEntry(:key, :value)
@@ -156,6 +192,13 @@ final class SheetLayout {
 
   final TextMeasurer _text;
   final Map<MeasureId, BarLayout> _bars;
+
+  /// What each bar asks of the slurs that cross its barlines and follow
+  /// their stems, by `crossingSlurWishes`. Only the bars that such a slur
+  /// crosses are here. A bar's entry is as old as its [BarLayout], so an
+  /// update finds each slur's side again without the views of the bars it
+  /// keeps.
+  final Map<MeasureId, Map<SpannerId, Side?>> _slurWishes;
   final Breaks _breaks;
 
   /// Assembled systems by key. An update carries over the entries whose
@@ -745,6 +788,22 @@ final class SheetLayout {
       y += plan.height + style.systemGap;
     }
     return tops;
+  }
+
+  /// Whether every slur piece of [bar] is on the side [slurSides] gives its
+  /// slur. A slur changes side in all its bars when an edit turns a stem in
+  /// one of them, and the others are not in `ScoreChanges.relayout`.
+  static bool _keepsSlurSides(BarLayout bar, Map<SpannerId, Side> slurSides) {
+    if (slurSides.isEmpty) {
+      return true;
+    }
+    for (final piece in bar.spanners) {
+      final side = slurSides[piece.owner.id];
+      if (side != null && piece.kind is Slur && side != piece.side) {
+        return false;
+      }
+    }
+    return true;
   }
 
   static LayoutDelta _delta(

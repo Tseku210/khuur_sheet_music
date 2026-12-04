@@ -705,6 +705,33 @@ void main() {
         expect(arriving.control2.y, greaterThan(arriving.end.y));
       });
 
+      test('a slur from a stems-up bar into a bar of two voices is drawn '
+          'above in both', () {
+        final base = fill(
+          scoreOf([quartersOf(1, 'G4'), quartersOf(5, 'G4')]),
+          1,
+          quartersOf(11, 'C4'),
+          slot: VoiceSlot.two,
+        );
+        final score = withSlur(
+          base,
+          pointAt(base, 0, at(2, 4)),
+          pointAt(base, 1, at(1, 4)),
+        );
+        final sheet = sheetOf(score);
+        expectInsideBands(sheet);
+        final system = sheet.systemAt(0);
+
+        expect(
+          isAbove(
+            curvesOf(system).single,
+            headOf(system, noteRef(score, 0, 3)),
+            headOf(system, noteRef(score, 1, 6)),
+          ),
+          isTrue,
+        );
+      });
+
       test('a slur over four bars changes side in every bar when an edit '
           'turns the stems of one of them', () {
         final base = scoreOf([
