@@ -25,7 +25,7 @@ final score = scoreFromMusicXml(
 );
 ```
 
-`scoreFromMusicXml` reads a `score-partwise` document. It reads everything that `scoreToMusicXml` writes, and the common notation of files from other programs. What the model has no place for is left out. A tie that ends in another voice of its staff is kept, as MusicXML allows. `scoreFromMusicXml` takes the text of the document. To open a compressed `.mxl` file, pass its bytes to `scoreFromMusicXmlBytes`.
+`scoreFromMusicXml` reads a `score-partwise` document. It reads everything that `scoreToMusicXml` writes, and the common notation of files from other programs. What the model has no place for is left out. A tie that ends in another voice of its staff is kept, as MusicXML allows. A slur whose start names a `placement` or an `orientation` is read with that side in `Slur.above`, so it is drawn where the file puts it, and `scoreToMusicXml` writes the side back as both attributes. MuseScore before 4.2 writes a `placement` on every slur, so every slur of such a file keeps the side MuseScore drew it on. `scoreFromMusicXml` takes the text of the document. To open a compressed `.mxl` file, pass its bytes to `scoreFromMusicXmlBytes`.
 
 ### Read the bytes of a `.mxl` or `.musicxml` file
 
