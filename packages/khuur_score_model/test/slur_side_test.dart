@@ -106,8 +106,6 @@ void main() {
 
   group('MusicXML import', () {
     for (final (attributes, above) in [
-      (' placement="below"', false),
-      (' placement="above"', true),
       (' orientation="under" placement="below"', false),
       (' orientation="over" placement="above"', true),
       (' orientation="under"', false),
@@ -118,6 +116,16 @@ void main() {
         final score = scoreFromMusicXml(slurred(attributes));
 
         expect(slurJson(score)['above'], above);
+      });
+    }
+
+    for (final placement in ['above', 'below']) {
+      test('reads a slur start with only placement="$placement" from '
+          'another app as a slur whose side layout decides, since MuseScore '
+          'before 4.2 writes one on every slur', () {
+        final score = scoreFromMusicXml(slurred(' placement="$placement"'));
+
+        expect(slurJson(score).containsKey('above'), isFalse);
       });
     }
 

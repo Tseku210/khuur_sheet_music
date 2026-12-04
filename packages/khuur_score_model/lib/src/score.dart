@@ -1075,8 +1075,8 @@ final class Slur extends SpannerKind {
   /// The side the slur is drawn on in every bar it crosses: above its notes
   /// when true and below them when false. When null, layout picks the side
   /// from the slur's voice and the stems under it. MusicXML import sets it
-  /// from the `placement` or `orientation` of the slur's start, and an edit
-  /// that changes the notes under the slur keeps it.
+  /// from the `orientation` of the slur's start, and an edit that changes
+  /// the notes under the slur keeps it.
   final bool? above;
 
   @override

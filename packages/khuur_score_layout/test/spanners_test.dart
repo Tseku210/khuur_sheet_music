@@ -152,7 +152,7 @@ String quartersXml(
 }
 
 /// A score read from [quartersXml] with a slur from its first note to its
-/// last whose start carries [attributes], such as ` placement="below"`.
+/// last whose start carries [attributes], such as ` orientation="under"`.
 Score slurredXml(List<List<String>> bars, String attributes) =>
     scoreFromMusicXml(
       quartersXml(
@@ -862,7 +862,9 @@ void main() {
       ]) {
         test('a slur placed $side over stems that point $stems is drawn '
             '$side', () {
-          final score = slurredXml([pitches], ' placement="$side"');
+          final score = slurredXml([
+            pitches,
+          ], ' orientation="${side == 'below' ? 'under' : 'over'}"');
           final sheet = sheetOf(score);
           expectInsideBands(sheet);
           final system = sheet.systemAt(0);
@@ -912,7 +914,7 @@ void main() {
         final score = slurredXml([
           ['C5', 'G4', 'G4', 'G4'],
           ['G4', 'G4', 'G4', 'C5'],
-        ], ' placement="below"');
+        ], ' orientation="under"');
         bool bulgesDown(CurveDraw slur) =>
             slur.control1.y > slur.start.y && slur.control2.y > slur.end.y;
 
@@ -943,7 +945,7 @@ void main() {
           'when an edit turns the stems of another bar under it', () {
         final below = slurredXml([
           for (var bar = 0; bar < 4; bar++) ['G4', 'G4', 'G4', 'G4'],
-        ], ' placement="below"');
+        ], ' orientation="under"');
         final turned = fill(below, 2, quartersOf(901, 'D5'));
         bool bulgesDown(CurveDraw slur) =>
             slur.control1.y > slur.start.y && slur.control2.y > slur.end.y;

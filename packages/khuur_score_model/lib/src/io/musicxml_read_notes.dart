@@ -758,22 +758,21 @@ extension on _BarReader {
     final placement = line.getAttribute('placement');
     final orientation = line.getAttribute('orientation');
     // A file this library wrote marks a slur of its stop's voice with one
-    // of the two attributes alone. A placement alone then names the side of
-    // that voice and gives the slur no side of its own.
+    // of the two attributes alone.
     final placedAlone =
         part.writtenHere && placement != null && orientation == null;
     final orientedAlone =
         part.writtenHere && placement == null && orientation != null;
     final kind = switch (name) {
+      // Only an orientation is a side someone chose. MuseScore before 4.2
+      // writes a placement on every slur, the side it drew the slur on.
       'slur' => Slur(
         dashed: line.getAttribute('line-type') == 'dashed',
-        above: placedAlone
-            ? null
-            : switch ((placement, orientation)) {
-                ('above', _) || (null, 'over') => true,
-                ('below', _) || (null, 'under') => false,
-                _ => null,
-              },
+        above: switch (orientation) {
+          'over' => true,
+          'under' => false,
+          _ => null,
+        },
       ),
       'glissando' || 'slide' => const Glissando(),
       'wavy-line' => const TrillLine(),
