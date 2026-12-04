@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:khuur_score_model/khuur_score_model.dart';
 
 import 'bar_space.dart';
+import 'beams.dart';
 import 'chords.dart';
 import 'drawable.dart';
 import 'geometry.dart';
@@ -60,22 +61,94 @@ const double _voltaHook = 2;
 /// Clear space between a volta's line and its label.
 const double _voltaPad = 0.3;
 
-/// The side a slur or a trill line is drawn on, in every bar it crosses.
-///
-/// It comes from the spanner alone, never from the stems of one bar. A bar
-/// sees only its own stems, so a slur over a barline between a stems-up
-/// bar and a stems-down bar would be given two sides and would have room on
-/// neither.
-Side curveSide(Spanner spanner) => switch (spanner.kind) {
-  Slur() when !(spanner.voice ?? VoiceSlot.one).stemsUp => Side.below,
-  Slur() ||
-  Hairpin() ||
-  OctaveLine() ||
-  PedalLine() ||
-  TrillLine() ||
-  TempoLine() ||
-  Glissando() => Side.above,
+/// The side the voice of [slur] gives it in every bar, or null when its
+/// stems decide. A slur in voice two or four is below, and one in voice
+/// three is above. A slur in voice one, or in no voice, follows its stems
+/// by [slurWish].
+Side? slurVoiceSide(Spanner slur) => switch (slur.voice) {
+  null || VoiceSlot.one => null,
+  final voice => voice.stemsUp ? Side.above : Side.below,
 };
+
+/// The side the chords of one bar ask of the slur of [segment], whose
+/// stems decide ([slurVoiceSide]), as MuseScore 4 places a slur.
+///
+/// Below, at the heads, when the stem of every chord the slur covers in
+/// the bar points up. Above when one points down, and when two or more
+/// voices of the staff have a chord under the slur, where voice one keeps
+/// its slurs over its up stems. Null when the slur covers no chord here. A
+/// rest has no stem and asks nothing, so a voice with only rests under the
+/// slur does not count. Neither do the grace notes of a chord, which the
+/// slur passes with the chord.
+///
+/// A stem is read from the plan of its chord in [chords], the planned
+/// chords of the bar. Without them it is worked out as `layoutBar` sets
+/// it: a beam's side for a beamed chord, and `stemSideFor` otherwise.
+Side? slurWish(
+  SpannerSegment segment,
+  MeasureView view, [
+  Map<EventId, PlacedChord>? chords,
+]) {
+  final spanner = segment.spanner;
+  final staff = view.staves
+      .where((staff) => staff.source.staff == spanner.staff)
+      .firstOrNull;
+  if (staff == null) {
+    return null;
+  }
+  final from = pieceStart(segment).at;
+  final until = pieceEnd(segment, view.column.length).at;
+  Side? wish;
+  for (final voice in staff.voices) {
+    final asked = _voiceWish(voice, staff, chords, from: from, until: until);
+    if (asked == null) {
+      continue;
+    }
+    if (asked == Side.above || wish != null) {
+      return Side.above;
+    }
+    wish = asked;
+  }
+  return wish;
+}
+
+/// What the chords of [voice] with an onset from [from] to [until] ask of
+/// a slur over them, as [slurWish] reads one voice. Null when it has none.
+Side? _voiceWish(
+  VoiceView voice,
+  StaffView staff,
+  Map<EventId, PlacedChord>? chords, {
+  required Moment from,
+  required Moment until,
+}) {
+  Map<EventId, StemSide>? beamed;
+  Side? wish;
+  for (final timed in voice.events) {
+    final event = timed.event;
+    if (event is! ChordEvent || timed.onset < from || timed.onset > until) {
+      continue;
+    }
+    final stem =
+        chords?[event.id]?.plan.stem ??
+        (beamed ??= beamStemSides(voice, staff))[event.id] ??
+        stemSideFor(event, staff, voice.slot, at: timed.onset);
+    if (stem == StemSide.down) {
+      return Side.above;
+    }
+    wish = Side.below;
+  }
+  return wish;
+}
+
+/// What two bars together ask of a slur that crosses both, from what each
+/// asks by [slurWish]. Above when either asks for it, so a slur over stems
+/// that point both ways is above.
+Side? bothWishes(Side? a, Side? b) =>
+    a == Side.above || b == Side.above ? Side.above : a ?? b;
+
+/// The side of a slur whose bars together ask for [wish]. A slur that
+/// covers no chord is above.
+Side slurSideFor(Side? wish) => wish ?? Side.above;
 
 /// One end of a tie, or both, as one bar sees it.
 sealed class TieEnd {
@@ -685,10 +758,14 @@ bool _sameGround(List<SlurGround> a, List<SlurGround> b) {
 /// The spanner pieces of a bar, one per `SpannerSegment` on a visible
 /// staff, in reservation order. Each reserves its room in the skyline of
 /// its staff.
+///
+/// A slur takes its side from [slurSides] when it is there, and from this
+/// bar's own stems otherwise.
 List<SpannerPiece> spannerPieces(
   MeasureView view,
   List<Skyline> skylines,
   Map<EventId, PlacedChord> chords, {
+  required Map<SpannerId, Side> slurSides,
   required List<Moment> times,
   required List<double> xs,
   required List<SliceReach> reach,
@@ -714,6 +791,7 @@ List<SpannerPiece> spannerPieces(
         segments[index].$1,
         skylines[segments[index].$2],
         chords,
+        side: _sideOf(segments[index].$1, view, chords, slurSides),
         staff: segments[index].$2,
         barLength: view.column.length,
         times: times,
@@ -740,6 +818,7 @@ SpannerPiece _piece(
   SpannerSegment segment,
   Skyline sky,
   Map<EventId, PlacedChord> chords, {
+  required Side side,
   required int staff,
   required Length barLength,
   required List<Moment> times,
@@ -750,7 +829,6 @@ SpannerPiece _piece(
 }) {
   final spanner = segment.spanner;
   final kind = spanner.kind;
-  final side = _sideOf(spanner);
   final s = side == Side.above ? -1.0 : 1.0;
   final start = pieceStart(segment);
   final end = pieceEnd(segment, barLength);
@@ -803,7 +881,11 @@ SpannerPiece _piece(
         ends.fold(math.min(x0, x1), (x, box) => math.min(x, box.left)),
         ends.fold(math.max(x0, x1), (x, box) => math.max(x, box.right)),
       );
-      final limit = clear + s * slurRise;
+      // An end stands [_slurGap] out from its chord, and its ink reaches
+      // half the slur's thickness further.
+      final limit =
+          clear +
+          s * math.max(slurRise, _slurGap + _inset(kind, style.font.defaults));
       double dy(PlacedChord? chord) {
         final heads = headsOf(chord);
         return heads == null
@@ -957,13 +1039,33 @@ List<SlurGround> _groundOf(
   dx: chord == null ? 0.0 : _centre(chord.plan),
 );
 
-/// The side every piece of [spanner] reserves on and is drawn on.
-Side _sideOf(Spanner spanner) => switch (spanner.kind) {
-  Slur() || TrillLine() => curveSide(spanner),
-  OctaveLine(:final shift) => shift.octaves > 0 ? Side.above : Side.below,
-  Hairpin() || PedalLine() => Side.below,
-  TempoLine() || Glissando() => Side.above,
-};
+/// The side the piece of [segment] in the bar of [view] reserves on and is
+/// drawn on. It is the same in every bar the spanner crosses.
+///
+/// A slur's side comes from its voice ([slurVoiceSide]), or else from the
+/// stems of every chord it covers. A bar sees only its own stems, and a
+/// slur given one side in a stems-up bar and the other in a stems-down bar
+/// would have room on neither. So a slur that crosses a barline takes the
+/// side [slurSides] holds for it, which `SheetLayout` decides over all its
+/// bars before it lays out any of them. A slur inside one bar is not in
+/// [slurSides] and takes the side its bar asks for.
+Side _sideOf(
+  SpannerSegment segment,
+  MeasureView view,
+  Map<EventId, PlacedChord> chords,
+  Map<SpannerId, Side> slurSides,
+) {
+  final spanner = segment.spanner;
+  return switch (spanner.kind) {
+    Slur() =>
+      slurVoiceSide(spanner) ??
+          slurSides[spanner.id] ??
+          slurSideFor(slurWish(segment, view, chords)),
+    OctaveLine(:final shift) => shift.octaves > 0 ? Side.above : Side.below,
+    Hairpin() || PedalLine() => Side.below,
+    TrillLine() || TempoLine() || Glissando() => Side.above,
+  };
+}
 
 /// The x of the middle of a chord's heads against its slice line.
 double _centre(ChordPlan plan) =>

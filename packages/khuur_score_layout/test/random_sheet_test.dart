@@ -1,3 +1,5 @@
+import 'package:khuur_score_layout/src/bar_layout.dart'
+    show followsStemsOverBarline;
 import 'package:khuur_score_layout/src/drawable.dart';
 import 'package:khuur_score_layout/src/sheet_layout.dart';
 import 'package:khuur_score_layout/src/style.dart';
@@ -58,6 +60,7 @@ void main() {
       var extended = 0;
       final lanes = <(StaffId, VoiceSlot, int)>{};
       final spanners = <Type, int>{};
+      var crossingSlurs = 0;
 
       walk(style, (layout, score, width) {
         expectSameSheet(
@@ -99,6 +102,9 @@ void main() {
           }
         }
         for (final spanner in score.spanners) {
+          if (followsStemsOverBarline(spanner)) {
+            crossingSlurs++;
+          }
           spanners.update(
             spanner.kind.runtimeType,
             (n) => n + 1,
@@ -117,6 +123,7 @@ void main() {
       expect(hyphenated, greaterThan(10000));
       expect(extended, greaterThan(10000));
       expect(lanes.length, greaterThan(50));
+      expect(crossingSlurs, greaterThan(1000));
       for (final kind in [
         Slur,
         Hairpin,

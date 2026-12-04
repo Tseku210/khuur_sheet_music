@@ -19,10 +19,11 @@ import 'text.dart';
 /// A bar laid out without knowing which system it lands in.
 ///
 /// Invariant: a BarLayout is a function of its bar's `MeasureView`, the
-/// style and the text measurer, and of nothing else. [layoutBar] takes no
-/// score. So it stays valid exactly as long as `Score.changesSince` leaves
-/// its measure out of `relayout`, and it holds no bar number, no x on a
-/// line and nothing about its neighbours.
+/// style, the text measurer and the side of each slur that crosses one of
+/// its barlines, and of nothing else. [layoutBar] takes no score. So it
+/// stays valid exactly as long as `Score.changesSince` leaves its measure
+/// out of `relayout` and those slurs keep their sides, and it holds no bar
+/// number, no x on a line and nothing else about its neighbours.
 ///
 /// It also keeps no view. Everything a system needs from the bar is here in
 /// resolved form, with the head for each place the bar can land. Planning
@@ -211,6 +212,25 @@ final class BarWidths {
       Object.hash(inlineHead, systemHead, courtesy, body, minBody);
 }
 
+/// What the bar of [view] asks of each slur that crosses one of its
+/// barlines and follows its stems, by `slurWish`. Empty for most bars.
+///
+/// `SheetLayout` joins the wishes of a slur's bars into the one side it
+/// passes to [layoutBar]. A wish is a function of [view] alone, so it is
+/// cached with the bar.
+Map<SpannerId, Side?> crossingSlurWishes(MeasureView view) => {
+  for (final segment in view.spanners)
+    if (followsStemsOverBarline(segment.spanner))
+      segment.spanner.id: slurWish(segment, view),
+};
+
+/// Whether [spanner] is a slur that crosses a barline and takes its side
+/// from its stems, so that no bar can decide the side alone.
+bool followsStemsOverBarline(Spanner spanner) =>
+    spanner.kind is Slur &&
+    spanner.first.measure != spanner.last.measure &&
+    slurVoiceSide(spanner) == null;
+
 /// Lays out [view] alone, for the cache.
 ///
 /// The order is fixed by what each step reads. Chords are planned before
@@ -228,11 +248,16 @@ final class BarWidths {
 /// directions. Slurs and lines reserve their room after these. The system
 /// marks then stack over the top staff, outside what a slur or a line needs
 /// there, and the volta goes outermost.
+///
+/// [slurSides] holds the side of each slur that crosses a barline and
+/// follows its stems, decided over all its bars ([crossingSlurWishes]). A
+/// slur it lacks takes the side this bar's stems ask for.
 BarLayout layoutBar(
   MeasureView view,
   EngravingStyle style,
-  TextMeasurer text,
-) {
+  TextMeasurer text, {
+  Map<SpannerId, Side> slurSides = const {},
+}) {
   final times = sliceTimes(view);
   final chords = <EventId, PlacedChord>{};
   final reach = List<SliceReach>.filled(times.length, noReach);
@@ -467,6 +492,7 @@ BarLayout layoutBar(
     view,
     skylines,
     chords,
+    slurSides: slurSides,
     times: times,
     xs: xs,
     reach: reach,
