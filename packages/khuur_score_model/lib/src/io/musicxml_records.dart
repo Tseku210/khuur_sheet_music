@@ -596,14 +596,20 @@ final class TimeAnchor extends Anchor {
 final class LineMark {
   /// A start of [kind] at [anchor]. [index] is its place among its part's
   /// marks.
-  LineMark.start(this.kind, this.anchor, this.index, {this.above})
-    : starts = true;
+  LineMark.start(
+    this.kind,
+    this.anchor,
+    this.index, {
+    this.above,
+    this.ofStopVoice = false,
+  }) : starts = true;
 
   /// A stop at [anchor]. [index] is its place among its part's marks.
   LineMark.stop(this.anchor, this.index)
     : starts = false,
       kind = null,
-      above = null;
+      above = null,
+      ofStopVoice = false;
 
   /// Whether it starts a spanner rather than stops one.
   final bool starts;
@@ -620,8 +626,15 @@ final class LineMark {
 
   /// For a slur start with a placement and no orientation in a file this
   /// library wrote, whether the placement is above. Export writes a placement
-  /// alone to mark a slur of its stop's voice.
+  /// alone to mark a slur of its stop's voice that has no side of its own
+  /// (`Slur.above`), on the side that voice's stems leave free.
   final bool? above;
+
+  /// Whether this is a slur start with an orientation and no placement in a
+  /// file this library wrote. Export writes an orientation alone to mark a
+  /// slur of its stop's voice that has a side of its own, which the
+  /// orientation names.
+  final bool ofStopVoice;
 }
 
 const _limit = 1000000000;

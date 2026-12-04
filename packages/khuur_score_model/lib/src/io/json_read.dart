@@ -793,6 +793,7 @@ final Map<String, SpannerKind Function(_In json)> _kindByName = {
       (json) => Slur(
         dashed: json.maybe('dashed')?.flag ?? false,
         endVoice: json.maybe('endVoice')?.voice,
+        above: json.maybe('above')?.flag,
       ),
     ),
     (const Hairpin(crescendo: true), (_) => const Hairpin(crescendo: true)),

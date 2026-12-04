@@ -239,9 +239,18 @@ final class _PartReader {
     SpannerKind? kind,
     Anchor anchor, {
     bool? above,
+    bool ofStopVoice = false,
   }) => marks
       .putIfAbsent((element, number), () => [])
-      .add(LineMark.start(kind, anchor, _marks++, above: above));
+      .add(
+        LineMark.start(
+          kind,
+          anchor,
+          _marks++,
+          above: above,
+          ofStopVoice: ofStopVoice,
+        ),
+      );
 
   void stop(String element, String number, Anchor anchor) => marks
       .putIfAbsent((element, number), () => [])
