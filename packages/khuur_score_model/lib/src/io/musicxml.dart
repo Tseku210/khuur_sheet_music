@@ -226,9 +226,11 @@ final class _Export {
         (line.start.bar, line.spanner.staff),
   };
 
-  /// MuseScore 4 reads a slur in the voice of its start, so the start says
-  /// the side the slur's voice curves on. MuseScore draws the slur there
-  /// when it imports layout.
+  /// The slurs whose start is on an event of another voice, each with the
+  /// side its voice curves on. MuseScore 4 reads a slur in the voice of its
+  /// start, so the start of one without a side of its own says that side.
+  /// MuseScore draws the slur there when it imports layout, and import here
+  /// reads the slur in the voice of its stop ([_slurSide]).
   late final Map<SpannerId, String> silentStarts = {
     for (final spanner in score.spanners)
       if (spanner.kind is Slur)
@@ -880,15 +882,35 @@ final class _Export {
         (line.spanner, start),
   ];
 
+  /// The attributes of a slur start that say its side and its voice.
+  ///
+  /// | The slur | Is written with |
+  /// | --- | --- |
+  /// | has no side | neither attribute |
+  /// | has no side, and is of its stop's voice | `placement`, the side of that voice ([voiceSide]) |
+  /// | has a side | `placement` and `orientation`, both its side, as MuseScore 4.2 writes a forced direction |
+  /// | has a side, and is of its stop's voice | `orientation`, its side |
+  ///
+  /// Import tells the four apart in a file this library wrote. MuseScore 4
+  /// draws a slur on the side either attribute names.
+  static Map<String, String?> _slurSide(bool? above, String? voiceSide) => {
+    'placement': above == null
+        ? voiceSide
+        : voiceSide == null
+        ? (above ? 'above' : 'below')
+        : null,
+    'orientation': above == null ? null : (above ? 'over' : 'under'),
+  };
+
   XmlElement _spannerMark(Spanner spanner, {required bool start}) {
     final type = start ? 'start' : 'stop';
     final number = '${numbers[spanner.id]}';
     return switch (spanner.kind) {
-      Slur(:final dashed) => _el('slur', const [], {
+      Slur(:final dashed, :final above) => _el('slur', const [], {
         'type': type,
         'number': number,
         'line-type': start && dashed ? 'dashed' : null,
-        'placement': start ? silentStarts[spanner.id] : null,
+        if (start) ..._slurSide(above, silentStarts[spanner.id]),
       }),
       Glissando() => _el('glissando', const [], {
         'type': type,

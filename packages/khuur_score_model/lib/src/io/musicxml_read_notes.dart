@@ -755,8 +755,25 @@ extension on _BarReader {
   ) {
     final name = line.name.local;
     final number = line.getAttribute('number') ?? '1';
+    final placement = line.getAttribute('placement');
+    final orientation = line.getAttribute('orientation');
+    // A file this library wrote marks a slur of its stop's voice with one
+    // of the two attributes alone.
+    final placedAlone =
+        part.writtenHere && placement != null && orientation == null;
+    final orientedAlone =
+        part.writtenHere && placement == null && orientation != null;
     final kind = switch (name) {
-      'slur' => Slur(dashed: line.getAttribute('line-type') == 'dashed'),
+      // Only an orientation is a side someone chose. MuseScore before 4.2
+      // writes a placement on every slur, the side it drew the slur on.
+      'slur' => Slur(
+        dashed: line.getAttribute('line-type') == 'dashed',
+        above: switch (orientation) {
+          'over' => true,
+          'under' => false,
+          _ => null,
+        },
+      ),
       'glissando' || 'slide' => const Glissando(),
       'wavy-line' => const TrillLine(),
       _ => null,
@@ -764,17 +781,14 @@ extension on _BarReader {
     if (kind == null) {
       return null;
     }
-    final placement =
-        part.writtenHere && line.getAttribute('orientation') == null
-        ? line.getAttribute('placement')
-        : null;
     return switch (line.getAttribute('type')) {
       'start' => (event) => part.start(
         name,
         number,
         kind,
         EventAnchor(bar, event, index, head),
-        above: kind is Slur && placement != null ? placement == 'above' : null,
+        above: kind is Slur && placedAlone ? placement == 'above' : null,
+        ofStopVoice: kind is Slur && orientedAlone,
       ),
       'stop' => (event) => part.stop(
         name,

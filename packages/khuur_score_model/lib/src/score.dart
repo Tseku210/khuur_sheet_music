@@ -1050,8 +1050,9 @@ sealed class SpannerKind {
 /// above.
 final class Slur extends SpannerKind {
   /// A solid slur, or a dashed one when [dashed]. Its last end is on the
-  /// chord of [endVoice] when that is given.
-  const Slur({this.dashed = false, this.endVoice});
+  /// chord of [endVoice] when that is given, and it is drawn on the side
+  /// [above] names when that is given.
+  const Slur({this.dashed = false, this.endVoice, this.above});
 
   /// Draw the curve as a dashed line.
   final bool dashed;
@@ -1071,15 +1072,25 @@ final class Slur extends SpannerKind {
   /// then names the voice of the chord the end falls on in its place.
   final VoiceSlot? endVoice;
 
+  /// The side the slur is drawn on in every bar it crosses: above its notes
+  /// when true and below them when false. When null, layout picks the side
+  /// from the slur's voice and the stems under it. MusicXML import sets it
+  /// from the `orientation` of the slur's start, and an edit that changes
+  /// the notes under the slur keeps it.
+  final bool? above;
+
   @override
   bool get joinsNotes => true;
 
   @override
   bool operator ==(Object other) =>
-      other is Slur && other.dashed == dashed && other.endVoice == endVoice;
+      other is Slur &&
+      other.dashed == dashed &&
+      other.endVoice == endVoice &&
+      other.above == above;
 
   @override
-  int get hashCode => Object.hash(dashed, endVoice);
+  int get hashCode => Object.hash(dashed, endVoice, above);
 }
 
 /// A crescendo or diminuendo wedge.

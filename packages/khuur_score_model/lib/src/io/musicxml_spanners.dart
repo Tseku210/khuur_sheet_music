@@ -142,7 +142,11 @@ final class _Placed {
         _ => null,
       },
     ),
-    (Slur(:final dashed), _) => Slur(dashed: dashed, endVoice: endVoice),
+    (Slur(:final dashed, :final above), _) => Slur(
+      dashed: dashed,
+      endVoice: endVoice,
+      above: above,
+    ),
     (final kind, _) => kind,
   };
 
@@ -219,6 +223,7 @@ final class _Placing {
     final ofStop =
         stop.event.lane.staff != staff ||
             record.kind is! Slur ||
+            record.start.ofStopVoice ||
             record.start.above == voice.stemsUp
         ? _inVoice(record, start, stop, voice)
         : null;

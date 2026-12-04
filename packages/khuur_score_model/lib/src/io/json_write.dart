@@ -238,10 +238,11 @@ Map<String, Object?> _note(Note note) => switch (note) {
 Map<String, Object?> _spanner(Spanner spanner) => {
   'id': spanner.id.value,
   ...switch (spanner.kind) {
-    Slur(:final dashed, :final endVoice) => {
+    Slur(:final dashed, :final endVoice, :final above) => {
       'kind': _kindName(spanner.kind),
       if (dashed) 'dashed': true,
       if (endVoice != null) 'endVoice': endVoice.index + 1,
+      'above': ?above,
     },
     OctaveLine(:final shift) => {
       'kind': _kindName(spanner.kind),
