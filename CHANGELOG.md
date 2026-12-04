@@ -1,3 +1,12 @@
+## 0.8.0
+* `SheetView` draws a slur in voice one, or in no voice, on the side its stems leave free, as MuseScore 4 does: below, at the heads, when every stem under it points up, and above when one points down or when two or more voices have a chord under it in one bar. Before, it was above whatever its stems did, so a slur over stems-up notes in a staff's only voice moves under them. A slur that crosses a barline has one side in all its bars. From `khuur_score_layout` 0.8.0.
+* `Slur` gains `above`, the side the slur is drawn on. `Slur(above: false)` is below its notes whatever its voice and its stems, and `Slur()` leaves the side to layout. Two slurs that differ only in `above` are not equal. From `khuur_score_model` 0.8.0 and `khuur_score_layout` 0.8.0.
+* The JSON format writes a slur's side as `"above"` only when the slur has one, and its version does not change. An app on 0.7.0 reads such a file, and drops the side when it saves the score again. From `khuur_score_model` 0.8.0.
+* `scoreFromMusicXml` reads the `orientation` of a slur's start into `Slur.above`, and `scoreToMusicXml` writes the side back as `placement` and `orientation`. A `placement` without an `orientation` sets no side, because MuseScore before 4.2 writes one on every slur. From `khuur_score_model` 0.8.0.
+* A slur under its notes keeps inside its system in a font with a very thick slur, from `khuur_score_layout` 0.8.0.
+* `flutter analyze` reports no deprecated `XmlName.qualified` with `xml` 7.2, from `khuur_score_model` 0.8.0.
+* Depends on `khuur_score_model` 0.8.0 and `khuur_score_layout` 0.8.0.
+
 ## 0.7.0
 * `ScorePlayer.play` takes `paused`. With `paused: true` the player loads the SoundFonts, sets the programs and compiles the score, and then waits at `startAt` with `status` at `PlayerStatus.paused`. Nothing sounds until `resume`, and playback then runs at once from the start point. An app starts a score this way in step with something else, such as a count-in on another player, with no load or compile between the two.
 * `SynthOutput` refuses a 17th SoundFont with the same `StateError` whether the loads come one by one or at once, as the loads of one `play` do. Before, loads asked for at once all passed the count, and the 17th SoundFont got channels the synth lacks.

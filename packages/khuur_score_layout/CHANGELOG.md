@@ -1,3 +1,10 @@
+## 0.8.0
+* A slur in voice one, or in no voice, follows the stems under it, as MuseScore 4 places it. It is below, at the heads, when the stem of every chord under it points up. It is above when one points down, and when two or more voices have a chord under it in one bar. Before, it was above whatever its stems did, so a slur over stems-up notes in a staff's only voice moves under them. A slur in voice two or four stays below, and one in voice three stays above.
+* A slur that crosses a barline takes one side from the stems of all its bars. An edit that turns a stem in one bar moves the slur in every bar it crosses, and an updated `SheetLayout` equals a fresh one.
+* A slur that names its side in `Slur.above`, from `khuur_score_model` 0.8.0, is drawn on that side whatever its voice and its stems.
+* A bar reserves room for the ink of a slur's ends. Before, a slur under its notes in a font whose slur is over three staff spaces thick drew outside its system.
+* Depends on `khuur_score_model` 0.8.0.
+
 ## 0.7.0
 * A tie into another voice of its staff is drawn as one curve to that voice's head, as `khuur_score_model` 0.7.0 lands it there. A saved tie that had no head in its own voice drew as a short tie, and may now draw into another voice.
 * Depends on `khuur_score_model` 0.7.0.
