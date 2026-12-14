@@ -563,6 +563,23 @@ List<BarItem> graceItems(
                 if (drawable.ink == InkRole.accidental)
                   drawable.bounds.shift(grace.x, 0),
           ],
+          ink: [
+            ...plan._graceBeams,
+            for (final grace in plan.graces)
+              for (final drawable in grace._ink.drawables)
+                if (drawable.ink == InkRole.stem ||
+                    drawable.ink == InkRole.flag ||
+                    drawable.ink == InkRole.ledgerLine &&
+                        !_underHeads(drawable, grace))
+                  drawable.shift(grace.x, 0),
+          ],
+          ledgers: [
+            for (final drawable in first._ink.drawables)
+              if (drawable is LineDraw &&
+                  drawable.ink == InkRole.ledgerLine &&
+                  _underHeads(drawable, first))
+                drawable.shift(first.x, 0),
+          ],
           owner: owner,
           style: style,
         ),
@@ -570,6 +587,13 @@ List<BarItem> graceItems(
     );
   }
   return items;
+}
+
+/// Whether [ledger], a ledger line of [grace], lies under the middle of its
+/// lowest head, where a slur below the grace crosses it.
+bool _underHeads(Drawable ledger, GracePlan grace) {
+  final lowest = _lowest(grace.headBoxes.values);
+  return ledger.bounds.top > (lowest.top + lowest.bottom) / 2;
 }
 
 Box _lowest(Iterable<Box> heads) =>

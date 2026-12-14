@@ -13,6 +13,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'package:test/test.dart';
 
 import 'support/bars.dart';
+import 'support/clearance.dart';
 import 'support/fake_measurer.dart';
 
 const EngravingStyle style = EngravingStyle.standard;
@@ -133,6 +134,10 @@ double edgeAt(SpPoint a, SpPoint b, double x) =>
 double centreX(Box box) => (box.left + box.right) / 2;
 
 double centreY(Box box) => (box.top + box.bottom) / 2;
+
+List<Drawable> chordDrawables(ChordPlan plan) => [
+  for (final item in placeChord(plan, slice: 0, staff: 0)) item.drawable,
+];
 
 List<Drawable> graceDrawables(ChordPlan plan) => [
   for (final item in graceItems(plan, slice: 0, staff: 0, style: style))
@@ -1386,6 +1391,91 @@ void main() {
         greaterThanOrEqualTo(first.headBoxes.values.single.left + first.x),
       );
       expect(slur.bounds.left, greaterThanOrEqualTo(-plan.reach.left));
+    });
+
+    test('a slur from a grace a fifth or more under its principal stays clear '
+        'of the grace\'s own stem, flag, slash and ledger lines, and ends '
+        'left of the principal', () {
+      for (final (principal, grace) in [
+        ('G4', 'D4'),
+        ('G4', 'C4'),
+        ('G4', 'B3'),
+        ('G4', 'G3'),
+        ('G4', 'G2'),
+        ('D5', 'G4'),
+        ('D5', 'F4'),
+        ('D5', 'D4'),
+        ('D5', 'D3'),
+        ('C6', 'B4'),
+        ('A5', 'D5'),
+      ]) {
+        final name = '$grace before $principal';
+        final plan = planOf(
+          barOf([
+            chordOf(1, principal, graces: [graceOf(2, grace)]),
+          ]),
+        );
+        final items = graceDrawables(plan);
+        final slur = slursIn(items).single;
+        final own = [
+          ...stemsIn(items),
+          ...flagsIn(items),
+          ...slashesIn(items),
+          ...ledgersIn(items),
+        ];
+
+        expect(own.length, greaterThanOrEqualTo(3), reason: name);
+        for (final drawable in own) {
+          expect(
+            gapBetween(slur, drawable),
+            greaterThanOrEqualTo(0.2),
+            reason: '$name: $drawable',
+          );
+        }
+        final chord = chordDrawables(plan);
+        final edge = [
+          plan.headsBox.left,
+          if (plan.stem == StemSide.down) stemsIn(chord).single.bounds.left,
+          for (final ledger in ledgersIn(chord)) ledger.bounds.left,
+        ].reduce(math.min);
+        expect(slur.end.x, lessThan(edge), reason: name);
+        expect(slur.end.x, greaterThan(edge - 0.5), reason: name);
+        expect(
+          slur.end.y,
+          lessThan(slur.start.y),
+          reason: '$name: it still rises toward the principal',
+        );
+      }
+    });
+
+    test('a slur starts clear of the ledger lines under its grace', () {
+      for (final (principal, grace) in [
+        ('B4', 'C6'),
+        ('G4', 'E6'),
+        ('D5', 'D6'),
+        ('F5', 'B5'),
+      ]) {
+        final name = '$grace before $principal';
+        final plan = planOf(
+          barOf([
+            chordOf(1, principal, graces: [graceOf(2, grace)]),
+          ]),
+        );
+        final items = graceDrawables(plan);
+        final slur = slursIn(items).single;
+        final head = headsIn(items).single;
+
+        expect(ledgersIn(items), isNotEmpty, reason: name);
+        expect(slur.start.y, greaterThan(head.bounds.bottom), reason: name);
+        for (final ledger in ledgersIn(items)) {
+          expect(
+            (slur.start.y - ledger.from.y).abs() -
+                (slur.endThickness + ledger.thickness) / 2,
+            greaterThanOrEqualTo(0.2 - 1e-9),
+            reason: '$name: $ledger',
+          );
+        }
+      }
     });
 
     test('a chord without graces plans none', () {
