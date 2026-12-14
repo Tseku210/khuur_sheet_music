@@ -135,6 +135,30 @@ final Map<String, Score> bars = {
     ]),
     [(Moment.zero, at(1, 4)), (at(2, 4), at(3, 4))],
   ),
+  // A piece as a player entered it: a lone acciaccatura before a stem-up
+  // principal, then two beamed appoggiaturas before a stem-down one.
+  'grace_entered': scoreOf([
+    [
+      staffOf([
+        restOf(1, half),
+        chordOf(2, 'A4', value: half, graces: [graceOf(3, 'D5')]),
+      ]),
+    ],
+    [
+      staffOf([
+        restOf(4, half),
+        chordOf(
+          5,
+          'B4',
+          value: half,
+          graces: [
+            graceOf(6, 'F5', kind: GraceKind.appoggiatura, value: sixteenth),
+            graceOf(7, 'C5', kind: GraceKind.appoggiatura, value: sixteenth),
+          ],
+        ),
+      ]),
+    ],
+  ]),
   'grace_ties': oneBar([
     chordOf(1, 'E4', graces: [graceOf(2, 'G4', letRing: true)]),
     chordOf(3, 'F4', graces: [graceOf(4, 'D4', tie: true), graceOf(5, 'D4')]),
