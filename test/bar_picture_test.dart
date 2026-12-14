@@ -32,6 +32,17 @@ Score oneBar(
   [staffOf(one, two: two, clef: clef, lines: lines, instrument: instrument)],
 ]);
 
+/// [score] with a slur over each span of its first bar in [spans].
+Score slurredFrom(Score score, List<(Moment, Moment)> spans) => after(score, [
+  for (final (first, last) in spans)
+    AddSpanner(
+      kind: const Slur(),
+      staff: score.staves.first.id,
+      first: ScorePoint(barId(0), first),
+      last: ScorePoint(barId(0), last),
+    ),
+]);
+
 /// One bar per concern the engine lays out, each a one-bar score that
 /// fits one ragged system at stretch 1.
 final Map<String, Score> bars = {
@@ -92,6 +103,43 @@ final Map<String, Score> bars = {
       value: half,
       graces: [graceOf(7, 'D5', kind: GraceKind.appoggiatura)],
     ),
+  ]),
+  'grace_groups': oneBar([
+    chordOf(1, 'G4', graces: [graceOf(2, 'F4')]),
+    chordOf(
+      3,
+      'F4',
+      graces: [
+        graceOf(4, 'A4', kind: GraceKind.appoggiatura, value: sixteenth),
+        graceOf(5, 'G4', kind: GraceKind.appoggiatura, value: sixteenth),
+      ],
+    ),
+    chordOf(6, 'C5', graces: [graceOf(7, 'E5'), graceOf(8, 'D5')]),
+    chordOf(
+      9,
+      'C#5',
+      graces: [
+        graceOf(10, 'B4'),
+        graceOf(11, 'A4', value: NoteValue.quarter),
+        graceOf(12, 'G4'),
+        graceOf(13, 'A4'),
+      ],
+    ),
+  ]),
+  'grace_slurs': slurredFrom(
+    oneBar([
+      chordOf(1, 'E4', graces: [graceOf(2, 'D4')]),
+      chordOf(3, 'F4'),
+      chordOf(4, 'D5', graces: [graceOf(5, 'C5'), graceOf(6, 'B4')]),
+      chordOf(7, 'C5'),
+    ]),
+    [(Moment.zero, at(1, 4)), (at(2, 4), at(3, 4))],
+  ),
+  'grace_ties': oneBar([
+    chordOf(1, 'E4', graces: [graceOf(2, 'G4', letRing: true)]),
+    chordOf(3, 'F4', graces: [graceOf(4, 'D4', tie: true), graceOf(5, 'D4')]),
+    chordOf(6, 'C5', graces: [graceOf(7, 'C5', tie: true)]),
+    chordOf(8, 'A4', graces: [graceOf(9, 'B4', tie: true), graceOf(10, 'A4')]),
   ]),
   'clusters': oneBar([
     chordOf(1, 'Cb4 C4 C#4', value: half),
