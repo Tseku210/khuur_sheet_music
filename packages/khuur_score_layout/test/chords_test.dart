@@ -120,6 +120,23 @@ Iterable<LineDraw> slashesIn(Iterable<Drawable> drawables) => drawables
     .whereType<LineDraw>()
     .where((l) => l.from.x != l.to.x && l.from.y != l.to.y);
 
+Iterable<PolygonDraw> beamsIn(Iterable<Drawable> drawables) =>
+    drawables.whereType<PolygonDraw>().where((p) => p.ink == InkRole.beam);
+
+Iterable<CurveDraw> slursIn(Iterable<Drawable> drawables) =>
+    drawables.whereType<CurveDraw>().where((c) => c.ink == InkRole.slur);
+
+/// The y at [x] of the line through [a] and [b].
+double edgeAt(SpPoint a, SpPoint b, double x) =>
+    a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+
+double centreX(Box box) => (box.left + box.right) / 2;
+
+List<Drawable> graceDrawables(ChordPlan plan) => [
+  for (final item in graceItems(plan, slice: 0, staff: 0, style: style))
+    item.drawable,
+];
+
 bool overlap(Box a, Box b) =>
     a.left < b.right &&
     b.left < a.right &&
@@ -825,6 +842,7 @@ void main() {
         ];
         final head = headsIn(items).single;
         final right = items
+            .where((d) => d.ink != InkRole.slur)
             .map((d) => d.bounds.right)
             .reduce((a, b) => a > b ? a : b);
 
@@ -912,6 +930,183 @@ void main() {
       expect(heads[0].origin.y, yOfStep(3));
       expect(heads[1].origin.y, yOfStep(4));
       expect(heads[0].bounds.right, lessThan(heads[1].bounds.left));
+    });
+
+    test('one acciaccatura keeps its flag and its slash, and a slur runs from '
+        'under it to just before the principal', () {
+      final plan = planOf(
+        barOf([
+          chordOf(1, 'C5', graces: [graceOf(2, 'B4')]),
+        ]),
+      );
+      final items = graceDrawables(plan);
+      final grace = headsIn(items).single;
+      final slur = slursIn(items).single;
+
+      expect(flagsIn(items).single.glyph, Glyph.flag8thUp);
+      expect(slashesIn(items), hasLength(1));
+      expect(beamsIn(items), isEmpty);
+      expect(slur.owner, ElementOwner(plan.timed.ref));
+      expect(slur.start.x, closeTo(centreX(grace.bounds), 1e-9));
+      expect(slur.start.y, greaterThan(grace.bounds.bottom));
+      expect(slur.end.x, lessThan(plan.headsBox.left));
+      expect(slur.pointAt(0.5).y, greaterThan(slur.start.y), reason: 'below');
+    });
+
+    test('two sixteenth appoggiaturas share one beam of two lines, with no '
+        'flag and no slash, under one slur', () {
+      final plan = planOf(
+        barOf([
+          chordOf(
+            1,
+            'F4',
+            graces: [
+              graceOf(2, 'A4', kind: GraceKind.appoggiatura, value: sixteenth),
+              graceOf(3, 'G4', kind: GraceKind.appoggiatura, value: sixteenth),
+            ],
+          ),
+        ]),
+      );
+      final items = graceDrawables(plan);
+      final stems = stemsIn(items).toList()
+        ..sort((a, b) => a.from.x.compareTo(b.from.x));
+      final beams = beamsIn(items).toList();
+
+      expect(flagsIn(items), isEmpty);
+      expect(slashesIn(items), isEmpty);
+      expect(stems, hasLength(2));
+      expect(beams, hasLength(2));
+      for (final beam in beams) {
+        expect(beam.bounds.left, closeTo(stems.first.bounds.left, 1e-9));
+        expect(beam.bounds.right, closeTo(stems.last.bounds.right, 1e-9));
+        expect(
+          beam.points[3].y - beam.points[0].y,
+          closeTo(font.defaults.beamThickness * style.graceScale, 1e-9),
+          reason: 'at the grace scale',
+        );
+      }
+      for (final stem in stems) {
+        expect(stem.to.y, lessThan(stem.from.y), reason: 'stems up');
+        expect(stem.thickness, lessThan(font.defaults.stemThickness));
+      }
+      expect(slursIn(items), hasLength(1));
+      expect(plan.reach.left, greaterThan(-stems.first.bounds.left));
+    });
+
+    test('two beamed acciaccaturas have one slash, across the first stem and '
+        'the beam near its tip, short of the second stem', () {
+      for (final value in [eighth, sixteenth, NoteValue.thirtySecond]) {
+        final reason = '$value';
+        final plan = planOf(
+          barOf([
+            chordOf(
+              1,
+              'C5',
+              graces: [
+                graceOf(2, 'E5', value: value),
+                graceOf(3, 'D5', value: value),
+              ],
+            ),
+          ]),
+        );
+        final items = graceDrawables(plan);
+        final [first, second] = stemsIn(items).toList()
+          ..sort((a, b) => a.from.x.compareTo(b.from.x));
+        final beams = beamsIn(items).toList()
+          ..sort((a, b) => b.points[3].y.compareTo(a.points[3].y));
+        final slash = slashesIn(items).single;
+
+        expect(flagsIn(items), isEmpty, reason: reason);
+        expect(slash.from.x, lessThan(first.from.x), reason: reason);
+        expect(slash.to.x, greaterThan(first.from.x), reason: reason);
+        expect(slash.to.x, lessThan(second.bounds.left), reason: reason);
+        expect(
+          slash.from.y,
+          greaterThan(beams.first.points[3].y),
+          reason: '$reason: it starts under the innermost beam',
+        );
+        expect(
+          slash.to.y,
+          lessThan(
+            edgeAt(beams.last.points[0], beams.last.points[1], slash.to.x),
+          ),
+          reason: '$reason: and ends over the outer one',
+        );
+        expect(slursIn(items), hasLength(1), reason: reason);
+      }
+    });
+
+    test('an appoggiatura that starts a beamed run has no slash', () {
+      final items = graceDrawables(
+        planOf(
+          barOf([
+            chordOf(
+              1,
+              'C5',
+              graces: [
+                graceOf(2, 'E5', kind: GraceKind.appoggiatura),
+                graceOf(3, 'D5'),
+              ],
+            ),
+          ]),
+        ),
+      );
+
+      expect(beamsIn(items), hasLength(1));
+      expect(slashesIn(items), isEmpty);
+    });
+
+    test('a quarter grace breaks the beamed run, and a lone eighth keeps its '
+        'flag', () {
+      final plan = planOf(
+        barOf([
+          chordOf(
+            1,
+            'C#5',
+            graces: [
+              graceOf(2, 'B4'),
+              graceOf(3, 'A4', value: NoteValue.quarter),
+              graceOf(4, 'G4'),
+              graceOf(5, 'A4'),
+            ],
+          ),
+        ]),
+      );
+      final items = graceDrawables(plan);
+      final stems = stemsIn(items).toList()
+        ..sort((a, b) => a.from.x.compareTo(b.from.x));
+      final beam = beamsIn(items).single;
+      final flag = flagsIn(items).single;
+
+      expect(stems, hasLength(4));
+      expect(flag.bounds.left, closeTo(stems[0].bounds.left, 0.05));
+      expect(beam.bounds.left, closeTo(stems[2].bounds.left, 1e-9));
+      expect(beam.bounds.right, closeTo(stems[3].bounds.right, 1e-9));
+      expect(
+        slashesIn(items),
+        hasLength(3),
+        reason: 'the lone eighth, the quarter and the first of the run',
+      );
+      final sharp = accidentalsIn([
+        for (final item in placeChord(plan, slice: 0, staff: 0)) item.drawable,
+      ]).single;
+      expect(
+        slursIn(items).single.end.x,
+        lessThan(sharp.bounds.left),
+        reason: "the slur stops before the principal's accidental",
+      );
+    });
+
+    test('a single grace tied to its principal has its tie and no slur', () {
+      final items = graceDrawables(
+        planOf(
+          barOf([
+            chordOf(1, 'C5', graces: [graceOf(2, 'C5', tie: true)]),
+          ]),
+        ),
+      );
+
+      expect(items.whereType<CurveDraw>().single.ink, InkRole.tie);
     });
 
     test('a chord without graces plans none', () {

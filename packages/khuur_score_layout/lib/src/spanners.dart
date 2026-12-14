@@ -623,6 +623,50 @@ CurveDraw graceTie(
   );
 }
 
+/// The slur from the first grace chord of a principal to the principal. It
+/// curves below, since grace stems are up, at the style's grace scale. It
+/// starts under [from], the first grace's lowest head, and ends a tie's gap
+/// before [left], where the principal's ink starts, level with the bottom of
+/// [to], the principal's lowest head. So it stops short of a down stem,
+/// which leaves the head's left side, and of the principal's accidentals
+/// and ledger lines. It is fitted under [under], the heads of the graces
+/// after the first, as `slurOver` fits a written slur over its notes.
+CurveDraw graceSlur(
+  Box from,
+  Box to, {
+  required double left,
+  required List<Box> under,
+  required Owner owner,
+  required EngravingStyle style,
+}) {
+  final scale = style.graceScale;
+  final defaults = style.font.defaults;
+  final gap = _tieGap * scale;
+  final start = SpPoint((from.left + from.right) / 2, from.bottom + gap);
+  final stop = SpPoint(left - gap, to.bottom);
+  final rise = slurRise * scale;
+  final lowest = under.fold(
+    math.max(start.y, stop.y),
+    (y, box) => math.max(y, box.bottom),
+  );
+  return slurOver(
+    start,
+    stop,
+    side: Side.below,
+    rise: rise,
+    limit: lowest + 2 * rise,
+    under: [
+      for (final box in under)
+        (left: box.left, right: box.right, edge: box.bottom),
+    ],
+    fromCut: false,
+    toCut: false,
+    endThickness: defaults.slurEndpointThickness * scale,
+    midThickness: defaults.slurMidpointThickness * scale,
+    owner: owner,
+  );
+}
+
 double _middle(Box box) => (box.top + box.bottom) / 2;
 
 /// A tie from [from] to [to], outside its own anchors by at most [tieRise]

@@ -366,7 +366,9 @@ void main() {
         ],
       ]);
       final system = sheetOf(score).systemAt(0);
-      final tie = curvesOf(system).single;
+      final tie = curvesOf(
+        system,
+      ).singleWhere((curve) => curve.ink == InkRole.tie);
       final graceHead = glyphsOf(
         system,
         owner: ElementOwner(eventRef(score, 0, 1)),
@@ -392,7 +394,9 @@ void main() {
         ],
       ]);
       final system = sheetOf(score).systemAt(0);
-      final tie = curvesOf(system).single;
+      final tie = curvesOf(
+        system,
+      ).singleWhere((curve) => curve.ink == InkRole.tie);
       final [first, second] =
           glyphsOf(
               system,
@@ -459,6 +463,53 @@ void main() {
       expect(slur.end.y, lessThan(last.top));
       for (var t = 0.25; t <= 0.75 + 1e-9; t += 0.05) {
         expect(slur.pointAt(t).y, lessThan(high.top), reason: 'at $t');
+      }
+    });
+
+    test('a slur from a principal with a grace starts as it would without '
+        'one, below its heads, and the grace keeps its own slur', () {
+      for (final pitch in ['G4', 'C5']) {
+        ({CurveDraw slur, Box head, CurveDraw? grace}) laidOut(
+          List<GraceChord> graces,
+        ) {
+          final score = withSlur(
+            scoreOf([
+              [
+                chordOf(1, pitch, graces: graces),
+                chordOf(2, pitch),
+                chordOf(3, pitch),
+                restOf(4, NoteValue.quarter),
+              ],
+            ]),
+            pointAt(blankScore(parts: const [clarinet]), 0, Moment.zero),
+            pointAt(blankScore(parts: const [clarinet]), 0, at(2, 4)),
+          );
+          final system = sheetOf(score).systemAt(0);
+          return (
+            slur: curvesOf(system).singleWhere((c) => c.owner == spanner),
+            head: headOf(system, noteRef(score, 0, 1)),
+            grace: curvesOf(
+              system,
+            ).where((c) => c.owner != spanner).singleOrNull,
+          );
+        }
+
+        final plain = laidOut(const []);
+        final graced = laidOut([graceOf(90, 'F4')]);
+
+        expect(plain.grace, isNull, reason: pitch);
+        expect(graced.grace!.ink, InkRole.slur, reason: pitch);
+        expect(graced.grace!.end.x, lessThan(graced.head.left), reason: pitch);
+        expect(
+          graced.slur.start.x - graced.head.left,
+          closeTo(plain.slur.start.x - plain.head.left, 1e-9),
+          reason: pitch,
+        );
+        expect(
+          graced.slur.start.y,
+          closeTo(plain.slur.start.y, 1e-9),
+          reason: pitch,
+        );
       }
     });
 

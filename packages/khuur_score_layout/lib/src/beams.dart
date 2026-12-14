@@ -183,34 +183,16 @@ BeamPlan planBeam(
 
   final x0 = stems.first.x;
   final x1 = stems.last.x;
-  final farFirst = stems.first.far;
-  final farLast = stems.last.far;
-  final beyond = stems
-      .sublist(1, stems.length - 1)
-      .any(
-        (s) => up
-            ? s.far < math.min(farFirst, farLast)
-            : s.far > math.max(farFirst, farLast),
-      );
-  final rise = beyond ? 0.0 : (farLast - farFirst).clamp(-_maxSlope, _maxSlope);
-  final slope = x1 == x0 ? 0.0 : rise / (x1 - x0);
-
-  final thickness = style.font.defaults.beamThickness;
-  final depth =
-      thickness +
-      (stems.fold(0, (most, s) => math.max(most, s.levels)) - 1) *
-          (thickness + style.font.defaults.beamSpacing);
-  var y0 = up ? double.infinity : double.negativeInfinity;
-  for (final s in stems) {
-    final length = stemLength + _levelRise * (s.levels - 1);
-    final tip = up
-        ? math.min(s.far - length, s.keep - depth)
-        : math.max(s.far + length, s.keep + depth);
-    final candidate = tip - slope * (s.x - x0);
-    y0 = up ? math.min(y0, candidate) : math.max(y0, candidate);
-  }
-  final yFirst = _snap(y0, up: up, thickness: thickness);
-  final yLast = _snap(yFirst + slope * (x1 - x0), up: up, thickness: thickness);
+  final (:depth, first: yFirst, last: yLast) = _beamLine(
+    [
+      for (final s in stems)
+        (x: s.x, far: s.far, keep: s.keep, levels: s.levels),
+    ],
+    up: up,
+    scale: 1,
+    snap: true,
+    style: style,
+  );
 
   final half = style.font.defaults.stemThickness / 2;
   final span = stems.last.pressed - stems.first.pressed;
@@ -255,6 +237,68 @@ BeamPlan planBeam(
     ),
     joins: group.joins,
     boxes: boxes,
+  );
+}
+
+/// The stem of one chord as a beam's line reads it: its x, the y of the
+/// head it reaches past, the y the beam's inner edge stays beyond, and how
+/// many beams it carries.
+typedef _StemLine = ({double x, double far, double keep, int levels});
+
+/// The outer edge of a beam over [stems] at its first and last stem, and how
+/// deep its levels reach from that edge, all at [scale].
+///
+/// The slope follows the first and last far heads, capped at half a space,
+/// and is flat when an inner head goes beyond both ends on the beam's side.
+/// Each stem is at least [stemLength] plus half a space per extra level, and
+/// the beam's inner edge stays beyond each stem's `keep`. With [snap] each
+/// end then moves outward onto a staff line (`_snap`).
+({double first, double last, double depth}) _beamLine(
+  List<_StemLine> stems, {
+  required bool up,
+  required double scale,
+  required bool snap,
+  required EngravingStyle style,
+}) {
+  final x0 = stems.first.x;
+  final x1 = stems.last.x;
+  final farFirst = stems.first.far;
+  final farLast = stems.last.far;
+  final beyond = stems
+      .sublist(1, stems.length - 1)
+      .any(
+        (s) => up
+            ? s.far < math.min(farFirst, farLast)
+            : s.far > math.max(farFirst, farLast),
+      );
+  final most = _maxSlope * scale;
+  final rise = beyond ? 0.0 : (farLast - farFirst).clamp(-most, most);
+  final slope = x1 == x0 ? 0.0 : rise / (x1 - x0);
+
+  final defaults = style.font.defaults;
+  final thickness = defaults.beamThickness * scale;
+  final depth =
+      thickness +
+      (stems.fold(0, (most, s) => math.max(most, s.levels)) - 1) *
+          (thickness + defaults.beamSpacing * scale);
+  var y0 = up ? double.infinity : double.negativeInfinity;
+  for (final s in stems) {
+    final length = (stemLength + _levelRise * (s.levels - 1)) * scale;
+    final tip = up
+        ? math.min(s.far - length, s.keep - depth)
+        : math.max(s.far + length, s.keep + depth);
+    final candidate = tip - slope * (s.x - x0);
+    y0 = up ? math.min(y0, candidate) : math.max(y0, candidate);
+  }
+  final y1 = y0 + slope * (x1 - x0);
+  if (!snap) {
+    return (first: y0, last: y1, depth: depth);
+  }
+  final first = _snap(y0, up: up, thickness: thickness);
+  return (
+    first: first,
+    last: _snap(first + slope * (x1 - x0), up: up, thickness: thickness),
+    depth: depth,
   );
 }
 
@@ -304,6 +348,7 @@ List<Drawable> placeBeam(BeamPlan plan, BarFrame frame, EngravingStyle style) {
     joins: plan.joins,
     highest: top + plan.boxes.first.top,
     lowest: top + plan.boxes.first.bottom,
+    scale: 1,
     style: style,
   );
 }
@@ -321,9 +366,14 @@ List<Drawable> _draw({
   required List<List<BeamJoin>> joins,
   required double highest,
   required double lowest,
+  required double scale,
   required EngravingStyle style,
+  Owner? beamOwner,
 }) {
   final defaults = style.font.defaults;
+  final stemThickness = defaults.stemThickness * scale;
+  final beamThickness = defaults.beamThickness * scale;
+  final beamSpacing = defaults.beamSpacing * scale;
   final inward = stem == StemSide.up ? 1.0 : -1.0;
   final slope = last.x == first.x
       ? 0.0
@@ -334,24 +384,24 @@ List<Drawable> _draw({
       : y > lowest + _roomTolerance
       ? lowest
       : y;
-  final half = defaults.stemThickness / 2;
-  final hook = style.font[Glyph.noteheadBlack].box.width;
+  final half = stemThickness / 2;
+  final hook = style.font[Glyph.noteheadBlack].box.width * scale;
   final drawables = <Drawable>[
     for (final (i, s) in stems.indexed)
       LineDraw(
         s,
         SpPoint(s.x, edge(s.x)),
-        thickness: defaults.stemThickness,
+        thickness: stemThickness,
         ink: InkRole.stem,
         owner: owners[i],
       ),
   ];
   final levels = joins.fold(0, (most, row) => math.max(most, row.length));
   for (var level = 0; level < levels; level++) {
-    final offset = level * (defaults.beamThickness + defaults.beamSpacing);
+    final offset = level * (beamThickness + beamSpacing);
     void beam(double from, double to, [Owner? owner]) {
       final near = offset * inward;
-      final far = (offset + defaults.beamThickness) * inward;
+      final far = (offset + beamThickness) * inward;
       drawables.add(
         PolygonDraw(
           [
@@ -361,7 +411,7 @@ List<Drawable> _draw({
             SpPoint(from, inRoom(edge(from) + far)),
           ],
           ink: InkRole.beam,
-          owner: owner,
+          owner: owner ?? beamOwner,
         ),
       );
     }
@@ -389,4 +439,79 @@ List<Drawable> _draw({
     }
   }
   return drawables;
+}
+
+/// How each chord of a beamed run joins its beams, when chord `i` carries
+/// `beams[i]` of them and no secondary beam breaks. It is the rule of
+/// `BeamGroup.joins`: a level runs between neighbours that both carry it,
+/// and is a hook where it joins neither, forward on the first chord and back
+/// elsewhere.
+List<List<BeamJoin>> runJoins(List<int> beams) {
+  bool reaches(int i, int level) =>
+      i > 0 && i < beams.length && beams[i - 1] >= level && beams[i] >= level;
+  return [
+    for (final (i, count) in beams.indexed)
+      [
+        for (var level = 1; level <= count; level++)
+          switch ((reaches(i, level), reaches(i + 1, level))) {
+            (true, true) => BeamJoin.continued,
+            (true, false) => BeamJoin.end,
+            (false, true) => BeamJoin.begin,
+            (false, false) =>
+              i == 0 ? BeamJoin.forwardHook : BeamJoin.backwardHook,
+          },
+      ],
+  ];
+}
+
+/// The beam of a run of grace chords and its stems, at the style's grace
+/// scale, with every stem up. Each stem is a chord's stem line against the
+/// principal's slice line, as [stemOf] reads it with the grace's x added,
+/// and [joins] says how each chord joins each level.
+///
+/// The line is found as a beam over normal chords finds it, with every
+/// length scaled. Its ends stay where the line puts them and are not moved
+/// onto a staff line, as MuseScore leaves a grace beam. The graces never
+/// move apart with the stretch, so the beam is drawn once, against the
+/// slice line. `first` and `last` give its outer edge at the end stems, and
+/// `depth` how far its levels reach in from that edge.
+/// Every stem and beam is owned by [owner], the principal's event.
+({List<Drawable> drawables, SpPoint first, SpPoint last, double depth})
+graceBeam(
+  List<({double x, double start, double far, double keep})> stems,
+  List<List<BeamJoin>> joins, {
+  required Owner owner,
+  required EngravingStyle style,
+}) {
+  final scale = style.graceScale;
+  final (:first, :last, :depth) = _beamLine(
+    [
+      for (final (i, s) in stems.indexed)
+        (x: s.x, far: s.far, keep: s.keep, levels: joins[i].length),
+    ],
+    up: true,
+    scale: scale,
+    snap: false,
+    style: style,
+  );
+  final from = SpPoint(stems.first.x, first);
+  final to = SpPoint(stems.last.x, last);
+  return (
+    drawables: _draw(
+      owners: List.filled(stems.length, owner),
+      stem: StemSide.up,
+      stems: [for (final s in stems) SpPoint(s.x, s.start)],
+      first: from,
+      last: to,
+      joins: joins,
+      highest: double.negativeInfinity,
+      lowest: double.infinity,
+      scale: scale,
+      style: style,
+      beamOwner: owner,
+    ),
+    first: from,
+    last: to,
+    depth: depth,
+  );
 }

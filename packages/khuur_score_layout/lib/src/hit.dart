@@ -46,10 +46,10 @@ final class SheetHit {
 
   /// The note, event or spanner drawn within a finger's reach of the tap,
   /// if any. A notehead gives a NoteRef, a rest, stem or flag gives an
-  /// EventRef, and a grace head gives its principal's EventRef. An element
-  /// wins over a spanner drawn at the same place. A slur or a tie is hit
-  /// near its line only, so a tap on the staff under a slur's arc has no
-  /// target and enters a note.
+  /// EventRef, and a grace head, beam or slur gives its principal's
+  /// EventRef. An element wins over a spanner drawn at the same place. A
+  /// slur or a tie is hit near its line only, so a tap on the staff under a
+  /// slur's arc has no target and enters a note.
   final Owner? target;
 }
 
