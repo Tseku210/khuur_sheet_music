@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:khuur_score_layout/src/bar_layout.dart';
 import 'package:khuur_score_layout/src/bar_space.dart';
 import 'package:khuur_score_layout/src/beams.dart';
@@ -31,6 +33,15 @@ Iterable<LineDraw> stemsIn(Iterable<Drawable> drawables) =>
 
 List<PolygonDraw> beamsIn(Iterable<Drawable> drawables) =>
     drawables.whereType<PolygonDraw>().toList();
+
+/// The y where the edge from [a] to [b] crosses [x], or null when it does
+/// not reach it.
+double? crossing(SpPoint a, SpPoint b, double x) {
+  if (a.x == b.x || x < math.min(a.x, b.x) || x > math.max(a.x, b.x)) {
+    return null;
+  }
+  return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+}
 
 /// The y of the outer edge of [beam] at [x].
 double edgeAt(PolygonDraw beam, double x) {
@@ -125,6 +136,130 @@ void main() {
           lessThanOrEqualTo(strokes.bounds.top - 0.5 + 1e-9),
         );
       }
+    });
+
+    group('over grace notes', () {
+      // How far the levels of the beam of [layout] stay from the grace ink
+      // of its chords [graced], with the bar at [stretch]: the least room
+      // between a level and a grace drawable under or over it.
+      double clearance(BarLayout layout, double stretch, List<int> graced) {
+        final frame = frameOf(layout, stretch);
+        final levels = beamsIn(drawn(layout, stretch));
+        final owners = {for (final id in graced) ElementOwner(eventRef(id))};
+        var least = double.infinity;
+        for (final item in layout.items) {
+          if (!owners.contains(item.drawable.owner)) {
+            continue;
+          }
+          final ink = item.drawable.bounds.shift(frame.xOf(item), 0);
+          for (final level in levels) {
+            for (var i = 0; i <= 8; i++) {
+              final x = ink.left + ink.width * i / 8;
+              final ys = [
+                for (var p = 0; p < level.points.length; p++)
+                  ?crossing(
+                    level.points[p],
+                    level.points[(p + 1) % level.points.length],
+                    x,
+                  ),
+              ];
+              if (ys.length < 2) {
+                continue;
+              }
+              final top = ys.reduce(math.min);
+              final bottom = ys.reduce(math.max);
+              least = math.min(
+                least,
+                math.max(ink.top - bottom, top - ink.bottom),
+              );
+            }
+          }
+        }
+        return least;
+      }
+
+      test('a beam of sixteenths with their stems down goes lower for a low '
+          'grace under it, and one with their stems up higher for a high '
+          'grace, at any stretch', () {
+        for (final (pitches, grace) in [
+          (['C5', 'D5', 'E5', 'F5'], 'F4'),
+          (['E5', 'D5', 'C5', 'D5'], 'F4'),
+          (['C5', 'B4', 'A4', 'G4'], 'A5'),
+          (['G4', 'A4', 'G4', 'A4'], 'A5'),
+          (['G4', 'A4', 'G4', 'A4'], 'B4'),
+        ]) {
+          final layout = layoutOf(
+            barOf([
+              for (final (i, pitch) in pitches.indexed)
+                chordOf(
+                  1 + 2 * i,
+                  pitch,
+                  value: sixteenth,
+                  graces: [graceOf(2 + 2 * i, grace)],
+                ),
+              restOf(20, dottedHalf),
+            ]),
+          );
+
+          for (final stretch in [0.0, 1.0, 3.0]) {
+            expect(
+              clearance(layout, stretch, [3, 5, 7]),
+              greaterThanOrEqualTo(0.1 - 1e-9),
+              reason: '$grace before each of $pitches at stretch $stretch',
+            );
+          }
+        }
+      });
+
+      test('a beam stays clear of the slur under the graces below it', () {
+        final layout = layoutOf(
+          barOf([
+            chordOf(1, 'E5', value: eighth),
+            chordOf(
+              2,
+              'E5',
+              value: eighth,
+              graces: [
+                graceOf(3, 'D5', value: sixteenth),
+                graceOf(4, 'G4', value: sixteenth),
+                graceOf(5, 'D5', value: sixteenth),
+              ],
+            ),
+            restOf(20, dottedHalf),
+          ]),
+        );
+        final slur = layout.items
+            .map((item) => item.drawable)
+            .whereType<CurveDraw>()
+            .single;
+        final beam = beamsIn(drawn(layout, 1)).single;
+
+        expect(
+          beam.bounds.top,
+          greaterThanOrEqualTo(slur.bounds.bottom + 0.1 - 1e-9),
+        );
+      });
+
+      test('a beam of eighths stays where it is over a grace whose flag is '
+          'clear of it', () {
+        List<PolygonDraw> beamOf(List<GraceChord> graces) => beamsIn(
+          drawn(
+            layoutOf(
+              barOf([
+                chordOf(1, 'G4', value: eighth),
+                chordOf(2, 'G4', value: eighth, graces: graces),
+                restOf(20, dottedHalf),
+              ]),
+            ),
+            0,
+          ),
+        );
+        final plain = beamOf(const []).single;
+        final graced = beamOf([graceOf(3, 'A4')]).single;
+
+        expect(graced.bounds.top, plain.bounds.top);
+        expect(graced.bounds.bottom, plain.bounds.bottom);
+      });
     });
 
     test('the beam follows the far heads, capped at half a space', () {

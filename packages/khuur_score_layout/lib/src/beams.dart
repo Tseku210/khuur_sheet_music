@@ -143,13 +143,21 @@ double _distanceFromMiddle(ChordEvent chord, StaffView staff, Moment at) {
   return (steps / chord.notes.length - 4).abs();
 }
 
+/// Clear space between a beam's inner edge and the grace notes under it,
+/// in staff spaces. The slash of an acciaccatura a step over its chord is
+/// 0.14 clear of a level beam of eighths at their usual stem length, so that
+/// beam stays where it is.
+const double _graceClearance = 0.1;
+
 /// Plans the beam of [group] over [chords], its chords in time order.
 ///
 /// The slope follows the first and last far heads, capped at half a space
 /// in all, and is flat when an inner head goes beyond both ends on the
 /// beam's side. Each end stem is at least [stemLength] plus half a space
 /// per extra level, the beam's inner edge stays clear of any chord's
-/// tremolo strokes, and each end is moved outward until it sits on, hangs
+/// tremolo strokes and [_graceClearance] clear of the grace notes of every
+/// chord after the first, their slur included, which lengthens the stems
+/// beside them, and each end is moved outward until it sits on, hangs
 /// from or straddles a staff line, so a beam never floats inside a staff
 /// space. [xs] holds the slices' x at stretch 1, where the slope is
 /// decided. The ends are stored as offsets from their slices, so a
@@ -166,16 +174,31 @@ BeamPlan planBeam(
   final stem = chords.first.plan.stem;
   final up = stem == StemSide.up;
   final staff = chords.first.staff;
+  // The graces of a chord after the first stand under the beam, between
+  // that chord's stem and the one before it.
+  final graces = [
+    null,
+    for (final placed in chords.skip(1)) graceSpan(placed.plan, style),
+    null,
+  ];
   final stems = [
     for (final (i, placed) in chords.indexed)
       () {
         final line = stemOf(placed.plan);
+        var keep = line.keep;
+        for (final span in [graces[i], graces[i + 1]]) {
+          if (span != null) {
+            keep = up
+                ? math.min(keep, span.top - _graceClearance)
+                : math.max(keep, span.bottom + _graceClearance);
+          }
+        }
         return (
           x: xs[placed.slice] + line.x,
           pressed: rods[placed.slice] + line.x,
           start: line.start,
           far: line.far,
-          keep: line.keep,
+          keep: keep,
           levels: group.joins[i].length,
         );
       }(),

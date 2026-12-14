@@ -616,6 +616,22 @@ List<BarItem> graceItems(
   return items;
 }
 
+/// The top and the bottom of all that the grace notes of [plan] draw, their
+/// slur and ties included, or null when it has none. A beam over the chord
+/// and the one before it stays clear of them (`planBeam`).
+({double top, double bottom})? graceSpan(ChordPlan plan, EngravingStyle style) {
+  if (plan.graces.isEmpty) {
+    return null;
+  }
+  var top = double.infinity;
+  var bottom = double.negativeInfinity;
+  for (final item in graceItems(plan, slice: 0, staff: 0, style: style)) {
+    top = math.min(top, item.drawable.bounds.top);
+    bottom = math.max(bottom, item.drawable.bounds.bottom);
+  }
+  return (top: top, bottom: bottom);
+}
+
 /// Whether [ledger], a ledger line of [grace], lies beyond the middle of the
 /// grace's outer head on [side], where a slur on that side of the grace
 /// crosses it.
