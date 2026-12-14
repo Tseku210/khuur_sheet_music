@@ -691,10 +691,12 @@ CurveDraw graceTie(
 /// under. The second is a box of [under], their accidentals, which it
 /// passes under too. The third is a drawable of [ink], the graces' stems,
 /// flags, slashes and beams and the ledger lines through or over their
-/// heads, which it clears on every side. So a slur from a grace far below
-/// its principal ends beside the grace's flag, under the principal, and
-/// does not climb through the flag to the head. Beside one of [heads] it
-/// stays [_graceSlurBeside] clear.
+/// heads, which it clears on every side. So a slur from a grace below its
+/// principal passes under the grace's flag and does not climb through it.
+/// A grace more than a fourth from its principal stands further left for
+/// that (`planChord`), so the slur still reaches the principal's head. From
+/// a grace more than an octave below it ends under the principal instead.
+/// Beside one of [heads] it stays [_graceSlurBeside] clear.
 ///
 /// When [arching], which is when graces stand between the first and the
 /// last, the arc can get deeper instead, by up to [_graceSlurDeepest]. Then

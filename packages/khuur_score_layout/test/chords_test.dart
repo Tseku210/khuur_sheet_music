@@ -1448,6 +1448,136 @@ void main() {
       }
     });
 
+    group('a lone grace by how far it is from its principal', () {
+      // Each grace before its principal, alone on the staff or, where
+      // [lower], in the lower of two voices, whose graces stem down and
+      // have their slur above.
+      ChordPlan graced(String principal, String grace, {bool lower = false}) {
+        final chord = chordOf(
+          1,
+          principal,
+          value: whole,
+          graces: [graceOf(2, grace)],
+        );
+        return lower
+            ? planOf(
+                barOf([chordOf(3, 'E5', value: whole)], two: [chord]),
+                voice: 1,
+              )
+            : planOf(barOf([chord]));
+      }
+
+      double gapOf(ChordPlan plan) {
+        final right = graceDrawables(plan)
+            .where((drawable) => drawable.ink != InkRole.slur)
+            .map((drawable) => drawable.bounds.right)
+            .reduce(math.max);
+        return plan.headsBox.left - right;
+      }
+
+      double slopeOf(CurveDraw slur) =>
+          (slur.end.y - slur.start.y).abs() / (slur.end.x - slur.start.x);
+
+      test('within a fourth it stands half a space before the principal', () {
+        for (final (principal, graces, lower) in [
+          ('G4', ['F4', 'E4', 'D4', 'A4', 'B4', 'C5'], false),
+          ('D5', ['C5', 'B4', 'A4', 'E5', 'F5', 'G5'], false),
+          ('G4', ['F4', 'E4', 'D4', 'A4', 'B4', 'C5'], true),
+        ]) {
+          for (final grace in graces) {
+            expect(
+              gapOf(graced(principal, grace, lower: lower)),
+              closeTo(0.5, 1e-9),
+              reason: '$grace before $principal${lower ? ', lower voice' : ''}',
+            );
+          }
+        }
+      });
+
+      test('a fifth to an octave away it stands further left the further it '
+          'is, so its slur slants at about 45 degrees, more steeply where '
+          'the grace stems down, and ends beside the principal\'s head', () {
+        const under = ['C4', 'B3', 'A3', 'G3'];
+        const over = ['D5', 'E5', 'F5', 'G5'];
+        for (final (principal, graces, lower, steepest) in [
+          ('G4', under, false, 1.1),
+          ('G4', over, false, 1.1),
+          ('D5', ['G4', 'F4', 'E4', 'D4'], false, 1.1),
+          ('D5', ['A5', 'B5', 'C6', 'D6'], false, 1.1),
+          ('F4', ['D5'], false, 1.1),
+          ('G4', under, true, 1.7),
+          ('G4', over, true, 1.7),
+        ]) {
+          var gap = 0.5;
+          for (final grace in graces) {
+            final name =
+                '$grace before $principal${lower ? ', lower voice' : ''}';
+            final plan = graced(principal, grace, lower: lower);
+            final slur = slursIn(graceDrawables(plan)).single;
+
+            expect(gapOf(plan), greaterThan(gap), reason: name);
+            gap = gapOf(plan);
+            expect(slopeOf(slur), lessThan(steepest), reason: name);
+            expect(
+              slur.end.y,
+              inInclusiveRange(
+                plan.headsBox.top - 0.5,
+                plan.headsBox.bottom + 0.5,
+              ),
+              reason: name,
+            );
+            expect(
+              plan.reach.left,
+              greaterThanOrEqualTo(-slur.bounds.left),
+              reason: '$name: spacing leaves room for the wider group',
+            );
+          }
+        }
+      });
+
+      test('up to two octaves away its slur is no steeper than about two to '
+          'one', () {
+        for (final (principal, grace, lower) in [
+          ('G4', 'D3', false),
+          ('G4', 'G2', false),
+          ('G4', 'D6', false),
+          ('G4', 'G6', false),
+          ('D5', 'A3', false),
+          ('D5', 'D3', false),
+          ('D5', 'A6', false),
+          ('D5', 'D7', false),
+          ('G4', 'G2', true),
+          ('G4', 'G6', true),
+        ]) {
+          final plan = graced(principal, grace, lower: lower);
+
+          expect(
+            slopeOf(slursIn(graceDrawables(plan)).single),
+            lessThan(2.2),
+            reason: '$grace before $principal${lower ? ', lower voice' : ''}',
+          );
+        }
+      });
+
+      test('graces that reach as far across as the leap is high stay where '
+          'they were', () {
+        final plan = planOf(
+          barOf([
+            chordOf(
+              1,
+              'B4',
+              graces: [
+                graceOf(2, 'F5', value: sixteenth),
+                graceOf(3, 'C5', value: sixteenth),
+              ],
+            ),
+          ]),
+        );
+
+        expect(gapOf(plan), closeTo(0.5, 1e-9));
+      });
+    });
+
     test('a slur starts clear of the ledger lines under its grace', () {
       for (final (principal, grace) in [
         ('B4', 'C6'),

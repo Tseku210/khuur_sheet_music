@@ -44,9 +44,23 @@ const double _dotSpacing = 0.25;
 /// Clear space between the last grace and its principal, and between
 /// graces. LilyPond leaves about 0.45 between a grace's flag or stem and
 /// its principal, as MuseScore's `graceToMainNoteDist` does, and the grace
-/// slur ends beside the principal's head, so it needs no more room.
+/// slur ends beside the principal's head, so a grace within a fourth of its
+/// principal needs no more room.
 const double _graceGap = 0.5;
 const double _graceSpacing = 0.5;
+
+/// How far apart in pitch the first grace and its principal can be at
+/// [_graceGap], a fourth, and at most how much further left the graces
+/// stand for a wider leap, both in staff spaces. They stand a space further
+/// left for each space of pitch past the fourth. The grace slur then has
+/// about as much room across as it climbs or falls, so it slants at about
+/// 45 degrees to the principal's head. At [_graceGap] it would stand
+/// upright beside the grace's flag, or hang steeply from a grace above. The
+/// slur of graces that stem down starts nearer the principal, so it is
+/// steeper, at most about 60 degrees. The most is reached an octave apart,
+/// and past it the slur gets steeper.
+const double _graceLeapFree = 1.5;
+const double _graceLeapRoom = 2;
 
 /// The slash of the first acciaccatura of a beamed run. As in MuseScore's
 /// `TLayout::layoutStemSlash`, it starts half a grace head left of the
@@ -239,7 +253,8 @@ StemSide _sideOfSteps(int steps, int heads) =>
 /// second or a unison stand side by side, accidentals from
 /// `StaffView.accidentals` stacked right to left by descending step, dots in
 /// the next space up, the flag from the value, and each grace chord at its
-/// place left of the principal, with the beams of its graces' runs. A
+/// place left of the principal, further left when the first grace is more
+/// than a fourth from it ([_leapRoom]), with the beams of its graces' runs. A
 /// [beamed] chord's reach leaves its flag out, because the beam replaces it.
 /// The staff's [lines] decide its ledger lines.
 ChordPlan planChord({
@@ -284,8 +299,9 @@ ChordPlan planChord({
   final graceStem = staff.voices.length >= 2 && !timed.voice.stemsUp
       ? StemSide.down
       : StemSide.up;
+  final graceCurves = graceStem == StemSide.up ? Side.below : Side.above;
   var left = ink.left;
-  final graces = <GracePlan>[];
+  final placed = <({_ChordInk ink, GraceChord source, double x})>[];
   for (var i = sources.length - 1; i >= 0; i--) {
     final grace = sources[i];
     final graceHeads = _planHeads(
@@ -312,14 +328,23 @@ ChordPlan planChord({
       headOwner: (_) => graceOwner,
       style: style,
     );
-    final gap = graces.isEmpty ? _graceGap : _graceSpacing;
+    final gap = placed.isEmpty ? _graceGap : _graceSpacing;
     final x = left - gap - graceInk.right;
-    graces.insert(
-      0,
-      GracePlan._(graceInk, source: grace, x: x),
-    );
+    placed.insert(0, (ink: graceInk, source: grace, x: x));
     left = x + graceInk.left;
   }
+  final room = placed.isEmpty
+      ? 0.0
+      : _leapRoom(
+          _outer(placed.first.ink.headBoxes.values, graceCurves),
+          _outer(ink.headBoxes.values, graceCurves),
+          have: placed.last.x - placed.first.x,
+        );
+  left -= room;
+  final graces = [
+    for (final (ink: graceInk, :source, :x) in placed)
+      GracePlan._(graceInk, source: source, x: x - room),
+  ];
   final graceBeams = <Drawable>[
     for (final run in runs)
       ..._beamedRun(
@@ -642,6 +667,17 @@ bool _beyondHeads(Drawable ledger, GracePlan grace, Side side) {
     Side.below => ledger.bounds.top > middle,
     Side.above => ledger.bounds.bottom < middle,
   };
+}
+
+/// How much further left than [_graceGap] puts them the graces of a chord
+/// stand, so that their slur, which runs from [from], the first grace's
+/// outer head, to [to], the principal's, is not steep: as far as the two
+/// heads are apart in pitch past [_graceLeapFree], at most [_graceLeapRoom],
+/// less [have], the room the graces after the first already put between the
+/// slur's ends.
+double _leapRoom(Box from, Box to, {required double have}) {
+  final leap = ((from.top + from.bottom) / 2 - (to.top + to.bottom) / 2).abs();
+  return math.max(0, math.min(leap - _graceLeapFree, _graceLeapRoom) - have);
 }
 
 /// The head of [heads] furthest to [side].
