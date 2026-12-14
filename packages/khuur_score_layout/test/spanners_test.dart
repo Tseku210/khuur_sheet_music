@@ -286,6 +286,154 @@ void main() {
       );
     });
 
+    group('a tie to a chord with grace notes', () {
+      // The tie that lands on [event] of [bar] and the ink of that chord's
+      // graces, which the chord's event owns and which stands left of its
+      // head.
+      ({CurveDraw tie, List<Drawable> graces, Box head}) landing(
+        Score score,
+        SystemLayout system, {
+        required int bar,
+        required int event,
+      }) {
+        final head = headOf(system, noteRef(score, bar, event));
+        final graces = [
+          for (final drawable in system.drawables)
+            if (drawable.owner == ElementOwner(eventRef(score, bar, event)) &&
+                drawable.bounds.right <= head.left)
+              drawable,
+        ];
+        final left = graces.map((d) => d.bounds.left).reduce(min);
+        final tie = curvesOf(system).singleWhere(
+          (curve) => curve.ink == InkRole.tie && curve.end.x <= left,
+        );
+        return (tie: tie, graces: graces, head: head);
+      }
+
+      void stopsBefore(
+        ({CurveDraw tie, List<Drawable> graces, Box head}) found,
+        String reason,
+      ) {
+        final (:tie, :graces, :head) = found;
+        expect(graces.whereType<CurveDraw>(), hasLength(1), reason: reason);
+        for (final grace in graces) {
+          expect(
+            tie.bounds.right,
+            lessThan(grace.bounds.left),
+            reason: '$reason: the tie ends left of $grace',
+          );
+        }
+        expect(
+          tie.end.x - tie.start.x,
+          greaterThanOrEqualTo(letRingLength - 1e-9),
+          reason: '$reason: the tie is a let-ring tie long or longer',
+        );
+        expect(
+          tie.end.y,
+          closeTo((head.top + head.bottom) / 2, 1e-9),
+          reason: '$reason: at the height of the head it is tied to',
+        );
+      }
+
+      for (final (pitch, grace, stem) in [
+        ('F4', 'G4', 'up'),
+        ('C5', 'D5', 'down'),
+        ('C5', 'G4', 'down'),
+      ]) {
+        test('in its bar stops before a grace on $grace of a $pitch with '
+            'its stem $stem, where spacing keeps room for it', () {
+          final score = scoreOf([
+            [
+              chordOf(1, pitch, tie: true),
+              chordOf(2, pitch, graces: [graceOf(90, grace)]),
+              for (var i = 0; i < 8; i++)
+                chordOf(3 + i, pitch, value: NoteValue.sixteenth),
+            ],
+          ]);
+          final system = sheetOf(score).systemAt(0);
+          final found = landing(score, system, bar: 0, event: 2);
+
+          stopsBefore(found, '$grace before $pitch');
+          expect(
+            found.tie.start.x,
+            greaterThanOrEqualTo(headOf(system, noteRef(score, 0, 1)).right),
+          );
+        });
+      }
+
+      test('over a barline stops before the graces', () {
+        final score = scoreOf([
+          [...quartersOf(1, 'C5').take(3), chordOf(4, 'C5', tie: true)],
+          [
+            chordOf(5, 'C5', graces: [graceOf(90, 'D5')]),
+            ...quartersOf(6, 'C5').take(3),
+          ],
+        ]);
+        final system = sheetOf(score).systemAt(0);
+        final found = landing(score, system, bar: 1, event: 5);
+
+        stopsBefore(found, 'over the barline');
+        expect(found.tie.start.x, lessThan(system.bars[0].right));
+      });
+
+      test('over a system break has its arriving half before the graces', () {
+        final score = scoreOf([
+          [...quartersOf(1, 'C5').take(3), chordOf(4, 'C5', tie: true)],
+          [
+            chordOf(5, 'C5', graces: [graceOf(90, 'D5')]),
+            ...quartersOf(6, 'C5').take(3),
+          ],
+        ]);
+        final sheet = sheetOf(score, width: narrow);
+        expect(sheet.systemCount, 2);
+        final system = sheet.systemAt(1);
+        final found = landing(score, system, bar: 1, event: 5);
+
+        stopsBefore(found, 'after the break');
+        expect(
+          found.tie.start.x,
+          greaterThanOrEqualTo(clefRightOf(system)),
+        );
+      });
+
+      test('in a system squeezed below its rods never runs back over the '
+          'head it comes from', () {
+        final score = scoreOf([
+          [
+            chordOf(1, 'F4', tie: true),
+            chordOf(2, 'F4', graces: [graceOf(90, 'G4')]),
+            for (var i = 0; i < 8; i++)
+              chordOf(3 + i, 'F4', value: NoteValue.sixteenth),
+          ],
+        ]);
+        final system = sheetOf(score, width: 36).systemAt(0);
+        final tie = curvesOf(
+          system,
+        ).firstWhere((curve) => curve.ink == InkRole.tie);
+        final from = headOf(system, noteRef(score, 0, 1));
+
+        expect(
+          system.width,
+          greaterThan(36),
+          reason: 'the bar is wider than the sheet, so it is squeezed',
+        );
+        expect(tie.start.x, greaterThanOrEqualTo(from.right));
+        expect(tie.end.x, greaterThanOrEqualTo(tie.start.x));
+        expect(tie.bounds.left, greaterThanOrEqualTo(from.right));
+        expect(tie.bounds.height.isFinite, isTrue);
+      });
+
+      test('a tie to a chord without graces still ends at its head', () {
+        final score = scoreOf([
+          [chordOf(1, 'C5', tie: true), ...quartersOf(2, 'C5').take(3)],
+        ]);
+        final system = sheetOf(score).systemAt(0);
+        final head = headOf(system, noteRef(score, 0, 2));
+
+        expect(curvesOf(system).single.end.x, closeTo(head.left - 0.2, 1e-9));
+      });
+    });
+
     test('a tie into another voice of its staff is one curve from its head '
         'to the head of that voice', () {
       final score = scoreFromMusicXml(tieIntoVoiceTwo);

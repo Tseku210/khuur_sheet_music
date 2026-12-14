@@ -273,7 +273,9 @@ final class TieOpen extends TieEnd {
 
 /// The tie ends of one staff of a bar, from `StaffView.ties` and
 /// `StaffView.tiedIn`. Each anchor is the head's edge at its vertical
-/// middle, a little outside it. Each end reserves [tieRise] in [skyline]
+/// middle, a little outside it. A tie that lands on a chord with grace
+/// notes stops before them instead, at the height of its head: the graces
+/// and their slur stand where it would run, between the two heads. Each end reserves [tieRise] in [skyline]
 /// from its head to the bar's edge, or between its two heads. [left] is the
 /// bar's content start in bar space, where an arriving half tie begins.
 List<TieEnd> tieEnds(
@@ -374,6 +376,25 @@ List<({int slice, double right})> letRingReach(
           ),
   ];
 }
+
+/// The slice and left reach of every tie of [view] that ends in the bar it
+/// started in, before the grace notes of the chord it lands on (see
+/// [tieEnds]). The tie is content left of that chord, like its graces, so
+/// spacing keeps it [letRingLength] long.
+List<({int slice, double left})> gracedTieReach(
+  StaffView view,
+  Map<EventId, PlacedChord> chords,
+) => [
+  for (final tie in view.ties)
+    if (tie.to case final target?
+        when !tie.crossesBarline && _holds(chords, target))
+      if (chords[target.event.id] case final placed?
+          when placed.plan.graces.isNotEmpty)
+        (
+          slice: placed.slice,
+          left: placed.plan.reach.left + _tieGap + letRingLength,
+        ),
+];
 
 /// The slice and right reach of what every line starting in [view] starts
 /// with: a tempo line's text, a pedal line's "Ped.", an octave line's glyph
@@ -504,10 +525,13 @@ BarAnchor _tieAnchor(
   required int staff,
   required bool leaving,
 }) {
-  final head = placed.plan.headBoxes[note]!;
+  final plan = placed.plan;
+  final head = plan.headBoxes[note]!;
   return (
     slice: placed.slice,
-    dx: leaving ? head.right + _tieGap : head.left - _tieGap,
+    dx: leaving
+        ? head.right + _tieGap
+        : (plan.graces.isEmpty ? head.left : -plan.reach.left) - _tieGap,
     staff: staff,
     dy: (head.top + head.bottom) / 2,
   );
@@ -528,6 +552,14 @@ Side _tieSide(ChordPlan plan, NoteId note) {
   return plan.stem == StemSide.up ? Side.below : Side.above;
 }
 
+/// Where a tie from [start] stops when its anchor is [stop]: there, and
+/// never left of [start]. Spacing keeps the anchor right of [start]. Only
+/// in a squeezed system, which is below its rods, can a tie that stops
+/// before grace notes have its anchor left of the head it comes from, where
+/// the graces then stand over that head.
+SpPoint _tieStop(SpPoint start, SpPoint stop) =>
+    SpPoint(math.max(stop.x, start.x), stop.y);
+
 /// The ties of one system. A tie leaving it stops at [right] of its staff.
 List<Drawable> placeTies(
   List<Framed<List<TieEnd>>> bars, {
@@ -541,10 +573,11 @@ List<Drawable> placeTies(
     for (final end in of) {
       switch (end) {
         case TieWithin(:final from, :final to):
+          final start = frame.at(from);
           drawables.add(
             _tie(
-              frame.at(from),
-              frame.at(to),
+              start,
+              _tieStop(start, frame.at(to)),
               side: end.side,
               owner: end.owner,
               style: style,
@@ -562,7 +595,7 @@ List<Drawable> placeTies(
                 .where((end) => end.note == to)
                 .firstOrNull;
             if (arriving != null) {
-              stop = nextFrame.at(arriving.to);
+              stop = _tieStop(start, nextFrame.at(arriving.to));
             }
           }
           drawables.add(
