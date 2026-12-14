@@ -2,7 +2,7 @@
 # Fails when the docs disagree with the pubspecs or the export list:
 # - each package's CHANGELOG.md must open with its pubspec version,
 # - the site's tutorial must install the root package's version,
-# - the site's Packages page must name the version of all three packages,
+# - the site's Packages page must name each package's version,
 # - the site's Platforms and limits page must name each package's version,
 # - the export table on the Packages page must name every name that a `show`
 #   list in lib/khuur_sheet_music.dart exports, and no other name of the
@@ -38,12 +38,6 @@ fi
 packages=site/src/content/docs/reference/packages.md
 platforms=site/src/content/docs/reference/platforms-and-limits.md
 
-named=$(sed -n 's/.*all at version \([0-9][^ ]*\)\. .*/\1/p' "$packages")
-if [ -z "$named" ]; then
-  echo "$packages no longer says \"all at version <version>.\", so this script cannot check it."
-  status=1
-fi
-
 for entry in khuur_sheet_music:. \
   khuur_score_model:packages/khuur_score_model \
   khuur_score_layout:packages/khuur_score_layout; do
@@ -51,8 +45,11 @@ for entry in khuur_sheet_music:. \
   dir=${entry#*:}
   version=$(version_of "$dir")
 
-  if [ -n "$named" ] && [ "$named" != "$version" ]; then
-    echo "$packages says all three packages are at $named, but $dir/pubspec.yaml says $version."
+  # The first sentence names each package: `name` at version 1.2.3
+  named=$(grep -oE "\`$name\` at version [0-9]+\.[0-9]+\.[0-9]+" "$packages" |
+    head -1 | sed 's/.* at version //' || true)
+  if [ "$named" != "$version" ]; then
+    echo "$packages gives $name the version ${named:-<none>}, but $dir/pubspec.yaml says $version."
     status=1
   fi
 
