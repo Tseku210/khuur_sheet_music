@@ -580,6 +580,7 @@ List<BarItem> graceItems(
                   _underHeads(drawable, first))
                 drawable.shift(first.x, 0),
           ],
+          arching: plan.graces.length > 2,
           owner: owner,
           style: style,
         ),

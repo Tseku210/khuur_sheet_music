@@ -655,7 +655,14 @@ CurveDraw graceTie(
 /// flags, slashes and beams and the ledger lines through or over their
 /// heads, which it clears on every side. So a slur from a grace far below
 /// its principal ends beside the grace's flag, under the principal, and
-/// does not climb through the flag to the head.
+/// does not climb through the flag to the head. Beside one of [heads] it
+/// stays [_graceSlurBeside] clear.
+///
+/// When [arching], which is when graces stand between the first and the
+/// last, the arc can get deeper instead, by up to [_graceSlurDeepest]. Then
+/// the slur dips under a low grace in the middle of the group and still
+/// ends beside the principal. The deeper arc is taken when its depth costs
+/// less than the drop of the end it saves.
 CurveDraw graceSlur(
   Box from,
   Box to, {
@@ -665,6 +672,7 @@ CurveDraw graceSlur(
   required List<Box> under,
   required List<Drawable> ink,
   required List<LineDraw> ledgers,
+  required bool arching,
   required Owner owner,
   required EngravingStyle style,
 }) {
@@ -690,12 +698,12 @@ CurveDraw graceSlur(
   final start = SpPoint(startX, startY);
   final endX =
       [to.left, ?stemLeft, ?before].reduce(math.min) - _graceSlurEndGap;
-  CurveDraw curve(double endY) {
+  CurveDraw curve(double endY, double deeper) {
     final end = SpPoint(endX, endY);
     final dx = end.x - start.x;
     final dy = end.y - start.y;
     final length = math.sqrt(dx * dx + dy * dy);
-    final height = math.min(_graceSlurArc * length, _graceSlurRise);
+    final height = math.min(_graceSlurArc * length, _graceSlurRise) + deeper;
     // Square to the line, toward larger y while the slur runs right. A
     // cubic's middle moves three quarters of its control points' move.
     final pull = height / 0.75 / length;
@@ -722,8 +730,9 @@ CurveDraw graceSlur(
 
   final inner = (endThickness + midThickness) / 2;
   // Whether some point of [shape] comes closer than the clearance to the
-  // round of one of [heads], an ellipse in its box, to a box of [under],
-  // or to a drawable of [ink].
+  // round of one of [heads], an ellipse in its box, beside it or under it,
+  // or passes over it, or does so to a box of [under], or comes that close
+  // to a drawable of [ink].
   bool meets(CurveDraw shape) {
     for (var i = 1; i < _graceSlurPoints; i++) {
       final point = shape.pointAt(i / _graceSlurPoints);
@@ -731,6 +740,16 @@ CurveDraw graceSlur(
         for (final box in heads) (box, true),
         for (final box in under) (box, false),
       ]) {
+        if (oval) {
+          final room = _graceSlurBeside + inner;
+          final nx =
+              (2 * point.x - box.left - box.right) / (box.width + 2 * room);
+          final ny =
+              (2 * point.y - box.top - box.bottom) / (box.height + 2 * room);
+          if (nx * nx + ny * ny < 1) {
+            return true;
+          }
+        }
         if (point.x < box.left || point.x > box.right) {
           continue;
         }
@@ -752,15 +771,49 @@ CurveDraw graceSlur(
   }
 
   // To a higher principal it rises no more than the pitch does.
-  var endY = math.max(
+  final endY = math.max(
     _middle(to) + to.height * _graceSlurEndDepth,
     start.y + math.min(0, _middle(to) - _middle(from)),
   );
-  for (var step = 0; step < _graceSlurSteps && meets(curve(endY)); step++) {
-    endY += _graceSlurStep;
+  // What an arc [deeper] than usual costs with its end as few steps lower
+  // as clears everything, or null when that is [under] or more.
+  ({double deeper, int steps, double cost})? fit(double deeper, double under) {
+    for (var steps = 0; steps <= _graceSlurSteps; steps++) {
+      final cost = steps * _graceSlurStep + deeper * _graceSlurDeepCost;
+      if (cost >= under) {
+        return null;
+      }
+      if (steps == _graceSlurSteps ||
+          !meets(curve(endY + steps * _graceSlurStep, deeper))) {
+        return (deeper: deeper, steps: steps, cost: cost);
+      }
+    }
+    return null;
   }
-  return curve(endY);
+
+  var best = fit(0, double.infinity)!;
+  if (arching && best.cost > _graceSlurDeepGain) {
+    final shallow = best;
+    best = (deeper: 0, steps: best.steps, cost: best.cost - _graceSlurDeepGain);
+    for (var i = 1; i * _graceSlurDeepen <= _graceSlurDeepest; i++) {
+      best = fit(i * _graceSlurDeepen, best.cost) ?? best;
+    }
+    if (best.deeper == 0) {
+      best = shallow;
+    }
+  }
+  return curve(endY + best.steps * _graceSlurStep, best.deeper);
 }
+
+/// How much deeper a grace slur's arc gets at a time to pass under the
+/// graces between its first and its last, and at most how much. A space of
+/// depth costs [_graceSlurDeepCost] of what a space lower at the end costs,
+/// and the cheapest arc is taken when it saves more than
+/// [_graceSlurDeepGain] against the usual arc.
+const double _graceSlurDeepen = 0.25;
+const double _graceSlurDeepest = 2.5;
+const double _graceSlurDeepCost = 0.5;
+const double _graceSlurDeepGain = 0.5;
 
 /// How far below a grace head a grace slur starts. LilyPond starts one
 /// about half a space below.
@@ -794,6 +847,10 @@ const int _graceSlurSteps = 80;
 /// the stems, flags, slashes and beams it passes, and a ledger line it
 /// starts under.
 const double _graceSlurClearance = 0.2;
+
+/// Clear space between a grace slur's ink and a head it passes beside,
+/// where it climbs to its end.
+const double _graceSlurBeside = 0.1;
 
 double _middle(Box box) => (box.top + box.bottom) / 2;
 

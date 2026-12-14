@@ -1478,6 +1478,102 @@ void main() {
       }
     });
 
+    test('a slur arches under a low grace in the middle of a group and '
+        'still ends beside the principal', () {
+      for (final (principal, graces) in [
+        ('C5', ['D5', 'G4', 'D5']),
+        ('C5', ['D5', 'A4', 'D5']),
+        ('G4', ['D5', 'G4', 'D5']),
+        ('C5', ['D5', 'G4', 'G4', 'D5']),
+      ]) {
+        final name = '$graces before $principal';
+        final plan = planOf(
+          barOf([
+            chordOf(
+              1,
+              principal,
+              graces: [
+                for (final (i, grace) in graces.indexed)
+                  graceOf(2 + i, grace, value: sixteenth),
+              ],
+            ),
+          ]),
+        );
+        final items = graceDrawables(plan);
+        final slur = slursIn(items).single;
+        final head = plan.headsBox;
+
+        expect(slur.end.x, lessThan(head.left), reason: name);
+        expect(slur.end.x, greaterThan(head.left - 0.5), reason: name);
+        expect(slur.end.y, greaterThan(centreY(head)), reason: name);
+        expect(
+          slur.end.y,
+          lessThanOrEqualTo(head.bottom + 1e-9),
+          reason: '$name: the end stays beside the head',
+        );
+        for (final later in headsIn(items).skip(1)) {
+          expect(
+            gapBetween(slur, later),
+            greaterThanOrEqualTo(0.1),
+            reason: '$name: clear of $later on every side',
+          );
+          for (var t = 0.0; t <= 1; t += 1 / 64) {
+            final point = slur.pointAt(t);
+            if (point.x >= later.bounds.left && point.x <= later.bounds.right) {
+              expect(
+                point.y,
+                greaterThan(later.bounds.bottom),
+                reason: '$name: under $later',
+              );
+            }
+          }
+        }
+        for (final drawable in [...stemsIn(items), ...beamsIn(items)]) {
+          expect(
+            gapBetween(slur, drawable),
+            greaterThanOrEqualTo(0.2),
+            reason: '$name: clear of $drawable',
+          );
+        }
+        expect(
+          slur.bounds.bottom - math.max(slur.start.y, slur.end.y),
+          lessThanOrEqualTo(3),
+          reason: '$name: the arc is bounded',
+        );
+        expect(
+          slur.bounds.left,
+          greaterThanOrEqualTo(-plan.reach.left),
+          reason: name,
+        );
+      }
+    });
+
+    test('a slur keeps its shallow arc and goes lower at its end for a low '
+        'grace next to the principal', () {
+      final plan = planOf(
+        barOf([
+          chordOf(
+            1,
+            'C5',
+            graces: [
+              for (final (i, grace) in ['D5', 'D5', 'G4'].indexed)
+                graceOf(2 + i, grace, value: sixteenth),
+            ],
+          ),
+        ]),
+      );
+      final items = graceDrawables(plan);
+      final slur = slursIn(items).single;
+      final low = headsIn(items).last;
+
+      expect(slur.end.y, greaterThan(low.bounds.bottom));
+      expect(
+        slur.bounds.bottom - slur.end.y,
+        lessThan(0.5),
+        reason: 'no arc dips under the end',
+      );
+    });
+
     test('a chord without graces plans none', () {
       expect(planOf(barOf([chordOf(1, 'C5')])).graces, isEmpty);
     });
