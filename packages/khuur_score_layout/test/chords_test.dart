@@ -1574,6 +1574,161 @@ void main() {
       );
     });
 
+    group('on a staff with two voices', () {
+      final view = barOf(
+        [
+          chordOf(1, 'E5', graces: [graceOf(2, 'F5')]),
+          chordOf(
+            3,
+            'D5',
+            graces: [
+              graceOf(4, 'E5', value: sixteenth),
+              graceOf(5, 'F5', value: sixteenth),
+            ],
+          ),
+          chordOf(6, 'C5', value: half, graces: [graceOf(7, 'D5', tie: true)]),
+        ],
+        two: [
+          chordOf(8, 'G4', graces: [graceOf(9, 'A4')]),
+          chordOf(
+            10,
+            'F4',
+            graces: [
+              graceOf(11, 'G4', value: sixteenth),
+              graceOf(12, 'A4', value: sixteenth),
+            ],
+          ),
+          chordOf(
+            13,
+            'E4',
+            value: half,
+            graces: [graceOf(14, 'F4', tie: true)],
+          ),
+        ],
+      );
+      final upper = [for (var i = 0; i < 3; i++) planOf(view, index: i)];
+      final lower = [
+        for (var i = 0; i < 3; i++) planOf(view, index: i, voice: 1),
+      ];
+
+      test('the graces of the upper voice stem up and those of the lower '
+          'voice down, each with its flag, slash and beam beyond its heads '
+          'on that side', () {
+        for (final (plans, up) in [(upper, true), (lower, false)]) {
+          for (final plan in plans) {
+            expect(plan.graceStem, up ? StemSide.up : StemSide.down);
+            final items = graceDrawables(plan);
+            final heads = headsIn(items).toList();
+            for (final (i, stem) in stemsIn(items).indexed) {
+              final head = heads[i].bounds;
+              final tip = up
+                  ? math.min(stem.from.y, stem.to.y)
+                  : math.max(stem.from.y, stem.to.y);
+              expect(
+                up ? tip < head.top : tip > head.bottom,
+                isTrue,
+                reason: 'stem $i of ${plan.chord.id}',
+              );
+              expect(
+                up ? stem.from.x > centreX(head) : stem.from.x < centreX(head),
+                isTrue,
+                reason:
+                    'stem $i of ${plan.chord.id} is on its side of the head',
+              );
+            }
+            for (final ink in [
+              ...flagsIn(items),
+              ...beamsIn(items),
+              ...slashesIn(items),
+            ]) {
+              for (final head in heads) {
+                expect(
+                  up
+                      ? ink.bounds.bottom < head.bounds.bottom
+                      : ink.bounds.top > head.bounds.top,
+                  isTrue,
+                  reason: '$ink of ${plan.chord.id}',
+                );
+              }
+            }
+          }
+        }
+      });
+
+      test('a slashed beam of down stems has its slash from over the beam '
+          'at the left to under it at the right', () {
+        final items = graceDrawables(lower[1]);
+        final slash = slashesIn(items).single;
+        final beam = beamsIn(items).first.bounds;
+
+        expect(slash.from.x, lessThan(slash.to.x));
+        expect(slash.from.y, lessThan(beam.top));
+        expect(slash.to.y, greaterThan(beam.bottom));
+      });
+
+      test('the slur and the tie of a grace curve away from its stem: below '
+          'in the upper voice and above in the lower', () {
+        for (final (plans, up) in [(upper, true), (lower, false)]) {
+          for (final plan in plans.take(2)) {
+            final items = graceDrawables(plan);
+            final slur = slursIn(items).single;
+            final first = headsIn(items).first.bounds;
+            final middle = (slur.start.y + slur.end.y) / 2;
+            expect(
+              up ? slur.start.y > first.bottom : slur.start.y < first.top,
+              isTrue,
+              reason: 'the slur of ${plan.chord.id} starts beyond the head',
+            );
+            expect(
+              up ? slur.pointAt(0.5).y > middle : slur.pointAt(0.5).y < middle,
+              isTrue,
+              reason: 'the slur of ${plan.chord.id} bulges away',
+            );
+            expect(slur.end.x, lessThan(plan.headsBox.left));
+            for (final other in items) {
+              if (other != slur) {
+                expect(
+                  gapBetween(slur, other),
+                  greaterThan(0.05),
+                  reason: 'the slur of ${plan.chord.id} is clear of $other',
+                );
+              }
+            }
+          }
+          final tie = graceDrawables(
+            plans[2],
+          ).whereType<CurveDraw>().singleWhere((c) => c.ink == InkRole.tie);
+          final ends = (tie.start.y + tie.end.y) / 2;
+          expect(
+            up ? tie.pointAt(0.5).y > ends : tie.pointAt(0.5).y < ends,
+            isTrue,
+          );
+        }
+      });
+
+      test('the graces of one voice stay out of those of the other at the '
+          'same onset', () {
+        for (var i = 0; i < 3; i++) {
+          final above = graceDrawables(upper[i]);
+          final below = graceDrawables(lower[i]);
+          for (final a in above) {
+            for (final b in below) {
+              if (a is CurveDraw || b is CurveDraw) {
+                final curve = (a is CurveDraw ? a : b) as CurveDraw;
+                expect(
+                  gapBetween(curve, a is CurveDraw ? b : a),
+                  greaterThan(0),
+                  reason: 'chord $i: $a and $b',
+                );
+              } else {
+                expect(overlap(a.bounds, b.bounds), isFalse, reason: '$a $b');
+              }
+            }
+          }
+        }
+      });
+    });
+
     test('a chord without graces plans none', () {
       expect(planOf(barOf([chordOf(1, 'C5')])).graces, isEmpty);
     });

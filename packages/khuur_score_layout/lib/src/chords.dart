@@ -125,6 +125,7 @@ final class ChordPlan {
     required this.heads,
     required this.reach,
     required this.graces,
+    required this.graceStem,
   });
 
   /// The chord with its onset in its voice.
@@ -147,6 +148,11 @@ final class ChordPlan {
 
   /// Grace chords in order, planned at the style's grace scale.
   final List<GracePlan> graces;
+
+  /// The stem side of every grace chord: up, or, on a staff with two or
+  /// more voices, the side of the chord's voice (`VoiceSlot.stemsUp`), as
+  /// an engraver keeps each voice's graces on its own side of the staff.
+  final StemSide graceStem;
 
   final _ChordInk _ink;
 
@@ -275,6 +281,9 @@ ChordPlan planChord({
     for (final run in runs)
       for (var i = run.from; i < run.until; i++) i,
   };
+  final graceStem = staff.voices.length >= 2 && !timed.voice.stemsUp
+      ? StemSide.down
+      : StemSide.up;
   var left = ink.left;
   final graces = <GracePlan>[];
   for (var i = sources.length - 1; i >= 0; i--) {
@@ -282,7 +291,7 @@ ChordPlan planChord({
     final graceHeads = _planHeads(
       grace.notes,
       grace.value.base,
-      StemSide.up,
+      graceStem,
       staff,
       clef,
       style,
@@ -292,9 +301,9 @@ ChordPlan planChord({
     final graceInk = _ChordInk.of(
       heads: graceHeads,
       lines: lines,
-      stem: StemSide.up,
+      stem: graceStem,
       dots: grace.value.dots,
-      flag: _flagOf(grace.value.base, StemSide.up),
+      flag: _flagOf(grace.value.base, graceStem),
       tremolo: 0,
       stemming: inRun ? _Stemming.byBeam : _stemmingOf(grace.value.base),
       slashed: !inRun && grace.kind == GraceKind.acciaccatura,
@@ -315,6 +324,7 @@ ChordPlan planChord({
     for (final run in runs)
       ..._beamedRun(
         graces.sublist(run.from, run.until),
+        stem: graceStem,
         owner: ElementOwner(timed.ref),
         style: style,
       ),
@@ -331,6 +341,7 @@ ChordPlan planChord({
     heads: heads,
     reach: (left: math.max(0, -left), right: math.max(0, ink.right)),
     graces: graces,
+    graceStem: graceStem,
   );
 }
 
@@ -359,6 +370,7 @@ List<({int from, int until})> _graceRuns(List<GraceChord> graces) {
 /// beamed chord after the first draws none.
 List<Drawable> _beamedRun(
   List<GracePlan> run, {
+  required StemSide stem,
   required Owner owner,
   required EngravingStyle style,
 }) {
@@ -373,6 +385,7 @@ List<Drawable> _beamedRun(
         ),
     ],
     runJoins([for (final grace in run) grace.source.value.base.beams]),
+    stem: stem,
     owner: owner,
     style: style,
   );
@@ -387,24 +400,27 @@ List<Drawable> _beamedRun(
       ? (last.y - first.y) / (last.x - first.x)
       : 0.0;
   double outer(double x) => first.y + slant * (x - first.x);
-  final angle = _slashAngle - math.atan(slant) / 2;
+  // Toward the heads from the beam: down under up stems, up over down ones.
+  final inward = stem == StemSide.up ? 1 : -1;
+  final angle = _slashAngle - inward * math.atan(slant) / 2;
   final from = SpPoint(
     first.x +
         thickness / 2 -
         style.font[Glyph.noteheadBlack].box.width * scale / 2,
-    first.y + beam.depth + _slashUnder * scale,
+    first.y + inward * (beam.depth + _slashUnder * scale),
   );
-  // For each unit the slash runs right, it rises over the outer edge by
-  // its own steepness plus the beam's slant.
+  // For each unit the slash runs right, it nears and then passes the outer
+  // edge by its own steepness plus the beam's slant against it.
   final reach =
-      (from.y - outer(from.x) + _slashOver * scale) / (math.tan(angle) + slant);
+      (inward * (from.y - outer(from.x)) + _slashOver * scale) /
+      (math.tan(angle) + inward * slant);
   final next = run[1].x + run[1]._ink.stemX;
   final x = math.min(from.x + reach, next - _slashStemGap * scale);
   return [
     ...beam.drawables,
     LineDraw(
       from,
-      SpPoint(x, outer(x) - _slashOver * scale),
+      SpPoint(x, outer(x) - inward * _slashOver * scale),
       thickness: thickness,
       ink: InkRole.flag,
       owner: owner,
@@ -472,7 +488,7 @@ List<Drawable> loneNote({
 }
 
 /// The grace chords of [plan], left of the principal at the style's grace
-/// scale, each with its stem up. Graces of an eighth or shorter next to
+/// scale, each with its stem to `ChordPlan.graceStem`. Graces of an eighth or shorter next to
 /// each other share one beam, which a quarter or longer grace breaks
 /// (`_graceRuns`). A grace outside such a run has its flag, and a slash
 /// through stem and flag when it is an acciaccatura, where the font's eighth
@@ -482,6 +498,9 @@ List<Drawable> loneNote({
 /// A tied grace note joins the head of the same `Note.tone` in the next
 /// grace chord, or in the principal when it is the last grace. With no
 /// such head the tie is a short let-ring tie.
+///
+/// A grace's ties and the slur curve on the side away from the grace
+/// stems: below up stems, above down ones.
 ///
 /// A slur runs from the first grace to the principal (`graceSlur`), as an
 /// engraver adds one, and the score stores nothing for it. It is left out
@@ -503,6 +522,7 @@ List<BarItem> graceItems(
   required EngravingStyle style,
 }) {
   final owner = ElementOwner(plan.timed.ref);
+  final curves = plan.graceStem == StemSide.up ? Side.below : Side.above;
   final items = <BarItem>[
     for (final drawable in plan._graceBeams) BarItem(slice, staff, drawable),
   ];
@@ -528,7 +548,11 @@ List<BarItem> graceItems(
             )?.shift(next.x, 0);
       tiedToPrincipal = tiedToPrincipal || (next == null && to != null);
       items.add(
-        BarItem(slice, staff, graceTie(from, to, owner: owner, style: style)),
+        BarItem(
+          slice,
+          staff,
+          graceTie(from, to, side: curves, owner: owner, style: style),
+        ),
       );
     }
   }
@@ -545,10 +569,12 @@ List<BarItem> graceItems(
         slice,
         staff,
         graceSlur(
-          _lowest(first.headBoxes.values).shift(first.x, 0),
-          _lowest(plan.headBoxes.values),
+          _outer(first.headBoxes.values, curves).shift(first.x, 0),
+          _outer(plan.headBoxes.values, curves),
+          side: curves,
           stemLeft:
-              plan.stem == StemSide.down &&
+              curves == Side.below &&
+                  plan.stem == StemSide.down &&
                   _stemmingOf(plan.chord.value.base) != _Stemming.none
               ? plan._ink.stemX - style.font.defaults.stemThickness / 2
               : null,
@@ -570,14 +596,14 @@ List<BarItem> graceItems(
                 if (drawable.ink == InkRole.stem ||
                     drawable.ink == InkRole.flag ||
                     drawable.ink == InkRole.ledgerLine &&
-                        !_underHeads(drawable, grace))
+                        !_beyondHeads(drawable, grace, curves))
                   drawable.shift(grace.x, 0),
           ],
           ledgers: [
             for (final drawable in first._ink.drawables)
               if (drawable is LineDraw &&
                   drawable.ink == InkRole.ledgerLine &&
-                  _underHeads(drawable, first))
+                  _beyondHeads(drawable, first, curves))
                 drawable.shift(first.x, 0),
           ],
           arching: plan.graces.length > 2,
@@ -590,15 +616,25 @@ List<BarItem> graceItems(
   return items;
 }
 
-/// Whether [ledger], a ledger line of [grace], lies under the middle of its
-/// lowest head, where a slur below the grace crosses it.
-bool _underHeads(Drawable ledger, GracePlan grace) {
-  final lowest = _lowest(grace.headBoxes.values);
-  return ledger.bounds.top > (lowest.top + lowest.bottom) / 2;
+/// Whether [ledger], a ledger line of [grace], lies beyond the middle of the
+/// grace's outer head on [side], where a slur on that side of the grace
+/// crosses it.
+bool _beyondHeads(Drawable ledger, GracePlan grace, Side side) {
+  final outer = _outer(grace.headBoxes.values, side);
+  final middle = (outer.top + outer.bottom) / 2;
+  return switch (side) {
+    Side.below => ledger.bounds.top > middle,
+    Side.above => ledger.bounds.bottom < middle,
+  };
 }
 
-Box _lowest(Iterable<Box> heads) =>
-    heads.reduce((a, b) => a.bottom >= b.bottom ? a : b);
+/// The head of [heads] furthest to [side].
+Box _outer(Iterable<Box> heads, Side side) => heads.reduce(
+  (a, b) => switch (side) {
+    Side.below => a.bottom >= b.bottom ? a : b,
+    Side.above => a.top <= b.top ? a : b,
+  },
+);
 
 Box? _headOfTone(Iterable<Note> notes, Map<NoteId, Box> boxes, Tone tone) {
   final note = notes.where((note) => note.tone == tone).firstOrNull;

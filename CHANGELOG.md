@@ -1,6 +1,6 @@
 ## 0.9.0
 * `SheetView` beams grace notes of an eighth or shorter that stand next to each other, as MuseScore 4 does, and a quarter or longer grace breaks the beam. A grace outside a group keeps its flag. In a beamed group only the first grace can have a slash, and only when it is an acciaccatura. From `khuur_score_layout` 0.9.0.
-* `SheetView` draws a slur below a chord's grace notes, as LilyPond engraves an acciaccatura's: a short, shallow arc from under the first grace that ends against the left of the chord's head and never runs under it. The score stores nothing for it. It is left out when the only grace is tied to the chord, and a written slur that starts on the chord is drawn as well. A tap on a grace's beam or slur selects the chord, as a tap on its head does. From `khuur_score_layout` 0.9.0.
+* `SheetView` draws a slur below a chord's grace notes, as LilyPond engraves an acciaccatura's: a short, shallow arc from under the first grace that ends against the left of the chord's head and never runs under it. The score stores nothing for it. It is left out when the only grace is tied to the chord, and a written slur that starts on the chord is drawn as well. On a staff with two voices the graces of the lower voice have their stems down and their slur above. A tap on a grace's beam or slur selects the chord, as a tap on its head does. From `khuur_score_layout` 0.9.0.
 * Depends on `khuur_score_layout` 0.9.0. `khuur_score_model` stays at 0.8.0.
 
 ## 0.8.0

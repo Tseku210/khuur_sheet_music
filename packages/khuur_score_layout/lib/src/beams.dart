@@ -465,7 +465,7 @@ List<List<BeamJoin>> runJoins(List<int> beams) {
 }
 
 /// The beam of a run of grace chords and its stems, at the style's grace
-/// scale, with every stem up. Each stem is a chord's stem line against the
+/// scale, with every stem to [stem]. Each stem is a chord's stem line against the
 /// principal's slice line, as [stemOf] reads it with the grace's x added,
 /// and [joins] says how each chord joins each level.
 ///
@@ -480,6 +480,7 @@ List<List<BeamJoin>> runJoins(List<int> beams) {
 graceBeam(
   List<({double x, double start, double far, double keep})> stems,
   List<List<BeamJoin>> joins, {
+  required StemSide stem,
   required Owner owner,
   required EngravingStyle style,
 }) {
@@ -489,7 +490,7 @@ graceBeam(
       for (final (i, s) in stems.indexed)
         (x: s.x, far: s.far, keep: s.keep, levels: joins[i].length),
     ],
-    up: true,
+    up: stem == StemSide.up,
     scale: scale,
     snap: false,
     style: style,
@@ -499,7 +500,7 @@ graceBeam(
   return (
     drawables: _draw(
       owners: List.filled(stems.length, owner),
-      stem: StemSide.up,
+      stem: stem,
       stems: [for (final s in stems) SpPoint(s.x, s.start)],
       first: from,
       last: to,

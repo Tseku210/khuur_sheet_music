@@ -600,11 +600,12 @@ List<Drawable> placeTies(
 
 /// The tie of a grace note from its head [from] to the head [to] of the
 /// same tone, or a let-ring tie when [to] is null. Both boxes are in one
-/// space. It curves below, since grace stems are up, at the style's grace
-/// scale.
+/// space. It curves to [side], the one away from the grace stems, at the
+/// style's grace scale.
 CurveDraw graceTie(
   Box from,
   Box? to, {
+  required Side side,
   required Owner owner,
   required EngravingStyle style,
 }) {
@@ -616,7 +617,7 @@ CurveDraw graceTie(
   return _tie(
     start,
     stop,
-    side: Side.below,
+    side: side,
     owner: owner,
     style: style,
     scale: scale,
@@ -624,9 +625,13 @@ CurveDraw graceTie(
 }
 
 /// The slur from the first grace chord of a principal to the principal,
-/// below, since grace stems are up, drawn as LilyPond engraves an
-/// acciaccatura's: a short, shallow arc from under the first grace that
+/// on [side], the one away from the grace stems, drawn as LilyPond engraves
+/// an acciaccatura's: a short, shallow arc from under the first grace that
 /// ends against the principal's head and never runs under it.
+///
+/// What follows describes a slur below, where [from] and [to] are lowest
+/// heads. A slur above is its mirror image: [from] and [to] are highest
+/// heads, and every "under" and "lower" reads "over" and "higher".
 ///
 /// It starts [_graceSlurDrop] spaces under [from], the first grace's lowest
 /// head, a little right of its middle, and lower where that would put its
@@ -666,12 +671,61 @@ CurveDraw graceTie(
 CurveDraw graceSlur(
   Box from,
   Box to, {
+  required Side side,
   required double? stemLeft,
   required double? before,
   required List<Box> heads,
   required List<Box> under,
   required List<Drawable> ink,
   required List<LineDraw> ledgers,
+  required bool arching,
+  required Owner owner,
+  required EngravingStyle style,
+}) {
+  // A slur above is planned below in the mirror image and turned back
+  // over.
+  final above = side == Side.above;
+  SpPoint turned(SpPoint at) => above ? SpPoint(at.x, -at.y) : at;
+  Box box(Box of) => above ? Box(of.left, -of.bottom, of.right, -of.top) : of;
+  final below = _graceSlurBelow(
+    box(from),
+    box(to),
+    stemLeft: stemLeft,
+    before: before,
+    heads: heads.map(box).toList(),
+    under: under.map(box).toList(),
+    ink: ink,
+    ledgers: ledgers,
+    turned: turned,
+    arching: arching,
+    owner: owner,
+    style: style,
+  );
+  return CurveDraw(
+    start: turned(below.start),
+    control1: turned(below.control1),
+    control2: turned(below.control2),
+    end: turned(below.end),
+    endThickness: below.endThickness,
+    midThickness: below.midThickness,
+    ink: below.ink,
+    owner: below.owner,
+  );
+}
+
+/// The grace slur below [from] and [to] (see [graceSlur]). [ink] and
+/// [ledgers] are read through [turned], which mirrors a point when the slur
+/// drawn is the mirror image of this one.
+CurveDraw _graceSlurBelow(
+  Box from,
+  Box to, {
+  required double? stemLeft,
+  required double? before,
+  required List<Box> heads,
+  required List<Box> under,
+  required List<Drawable> ink,
+  required List<LineDraw> ledgers,
+  required SpPoint Function(SpPoint) turned,
   required bool arching,
   required Owner owner,
   required EngravingStyle style,
@@ -683,16 +737,20 @@ CurveDraw graceSlur(
   final startX = from.left + from.width * _graceSlurStartAcross;
   var startY = from.bottom + _graceSlurDrop;
   final nearestFirst = [
-    ...ledgers,
-    for (final drawable in ink)
-      if (drawable is LineDraw && drawable.ink == InkRole.ledgerLine) drawable,
-  ]..sort((a, b) => a.from.y.compareTo(b.from.y));
-  for (final ledger in nearestFirst) {
-    final room = _graceSlurClearance + (ledger.thickness + endThickness) / 2;
-    if ((ledger.from.y - startY).abs() < room &&
-        startX > ledger.bounds.left - room &&
-        startX < ledger.bounds.right + room) {
-      startY = ledger.from.y + room;
+    for (final ledger in [
+      ...ledgers,
+      for (final drawable in ink)
+        if (drawable is LineDraw && drawable.ink == InkRole.ledgerLine)
+          drawable,
+    ])
+      (line: ledger, y: turned(ledger.from).y),
+  ]..sort((a, b) => a.y.compareTo(b.y));
+  for (final (:line, :y) in nearestFirst) {
+    final room = _graceSlurClearance + (line.thickness + endThickness) / 2;
+    if ((y - startY).abs() < room &&
+        startX > line.bounds.left - room &&
+        startX < line.bounds.right + room) {
+      startY = y + room;
     }
   }
   final start = SpPoint(startX, startY);
@@ -762,7 +820,7 @@ CurveDraw graceSlur(
         }
       }
       for (final drawable in ink) {
-        if (drawable.distanceTo(point) < _graceSlurClearance + inner) {
+        if (drawable.distanceTo(turned(point)) < _graceSlurClearance + inner) {
           return true;
         }
       }
