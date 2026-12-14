@@ -159,6 +159,21 @@ final Map<String, Score> bars = {
       ]),
     ],
   ]),
+  // The first line of LilyPond's grace note example: \acciaccatura d''8 c''4,
+  // \appoggiatura e''8 d''4, \acciaccatura {g''16 f''} e''2.
+  'grace_lilypond': oneBar([
+    chordOf(1, 'C5', graces: [graceOf(2, 'D5')]),
+    chordOf(3, 'D5', graces: [graceOf(4, 'E5', kind: GraceKind.appoggiatura)]),
+    chordOf(
+      5,
+      'E5',
+      value: half,
+      graces: [
+        graceOf(6, 'G5', value: sixteenth),
+        graceOf(7, 'F5', value: sixteenth),
+      ],
+    ),
+  ]),
   // Graces and principals above the staff and below it, so the slur meets
   // ledger lines.
   'grace_ledgers': oneBar([

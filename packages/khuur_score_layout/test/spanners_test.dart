@@ -539,14 +539,9 @@ void main() {
         expect(plain.grace, isNull, reason: pitch);
         expect(graced.grace!.ink, InkRole.slur, reason: pitch);
         expect(
-          graced.grace!.end.x,
-          pitch == 'G4'
-              ? inInclusiveRange(
-                  graced.head.left,
-                  (graced.head.left + graced.head.right) / 2,
-                )
-              : lessThan(graced.head.left),
-          reason: '$pitch: under a stem-up head, left of a down stem',
+          graced.grace!.bounds.right,
+          lessThan(graced.head.left),
+          reason: '$pitch: left of the head and of a down stem',
         );
         expect(
           graced.slur.start.x - graced.head.left,

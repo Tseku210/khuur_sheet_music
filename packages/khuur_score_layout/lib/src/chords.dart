@@ -42,12 +42,10 @@ const double _dotGap = 0.5;
 const double _dotSpacing = 0.25;
 
 /// Clear space between the last grace and its principal, and between
-/// graces. MuseScore's `graceToMainNoteDist` and `graceToGraceNoteDist`
-/// are 0.45 and 0.3, but its slur bends around what it meets. Here the
-/// grace slur is a plain arc, so the group stands further off to give it
-/// room to end under or beside the principal, and reads as its own figure
-/// before the note.
-const double _graceGap = 1;
+/// graces. LilyPond leaves about 0.45 between a grace's flag or stem and
+/// its principal, as MuseScore's `graceToMainNoteDist` does, and the grace
+/// slur ends beside the principal's head, so it needs no more room.
+const double _graceGap = 0.5;
 const double _graceSpacing = 0.5;
 
 /// The slash of the first acciaccatura of a beamed run. As in MuseScore's
@@ -489,10 +487,9 @@ List<Drawable> loneNote({
 /// engraver adds one, and the score stores nothing for it. It is left out
 /// when the only grace is tied to the principal, where the tie already
 /// joins them. A written slur that starts on the principal is drawn as
-/// well, and neither moves the other: the grace slur ends under the first
-/// third of the principal's head, or left of its down stem, its accidentals
-/// or the ledger lines under it, and the written one starts where it would
-/// with no graces.
+/// well, and neither moves the other: the grace slur ends left of the
+/// principal's head, and of its down stem, its accidentals and its ledger
+/// lines, and the written one starts where it would with no graces.
 ///
 /// Every curve lies inside the principal's slice, so it is a bar item and
 /// never crosses a barline.
@@ -537,21 +534,11 @@ List<BarItem> graceItems(
   }
   final first = plan.graces.firstOrNull;
   if (first != null && !(plan.graces.length == 1 && tiedToPrincipal)) {
-    final lowest = _lowest(plan.headBoxes.values);
-    // A ledger line under the head lies at least half a space below its
-    // middle, and one through it lies on it.
-    final belowHead = (lowest.top + lowest.bottom) / 2 + 0.25;
     final before = [
       for (final drawable in plan._ink.drawables)
-        if (drawable.ink == InkRole.accidental)
-          drawable.bounds.left
-        else if (drawable
-            case LineDraw(
-              ink: InkRole.ledgerLine,
-              :final from,
-            )
-            when from.y > belowHead)
-          from.x,
+        if (drawable.ink == InkRole.accidental ||
+            drawable.ink == InkRole.ledgerLine)
+          drawable.bounds.left,
     ];
     items.add(
       BarItem(
@@ -559,7 +546,7 @@ List<BarItem> graceItems(
         staff,
         graceSlur(
           _lowest(first.headBoxes.values).shift(first.x, 0),
-          lowest,
+          _lowest(plan.headBoxes.values),
           stemLeft:
               plan.stem == StemSide.down &&
                   _stemmingOf(plan.chord.value.base) != _Stemming.none

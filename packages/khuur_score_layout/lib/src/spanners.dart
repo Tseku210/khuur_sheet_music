@@ -624,28 +624,28 @@ CurveDraw graceTie(
 }
 
 /// The slur from the first grace chord of a principal to the principal,
-/// below, since grace stems are up. It starts [_graceSlurDrop] grace spaces
-/// under the middle of [from], the first grace's lowest head, as MuseScore's
-/// `SlurTieLayout::slurPos` puts a slur's end under a head.
+/// below, since grace stems are up, drawn as LilyPond engraves an
+/// acciaccatura's: a short, shallow arc from under the first grace that
+/// ends against the principal's head and never runs under it.
 ///
-/// It ends under the first third of [to], the principal's lowest head,
-/// [_graceSlurDrop] spaces below it, unless something leaves that head's
-/// left side or runs under it: a down stem whose left edge is [stemLeft], or
-/// accidentals or ledger lines below the head whose left edge is [before].
-/// Then it ends [_graceSlurStemGap] left of
-/// them, level with the head's bottom, or lower, under the lowest of
-/// [heads] and [under], as MuseScore floats a slur's end along a stem.
+/// It starts [_graceSlurDrop] spaces under [from], the first grace's lowest
+/// head, a little right of its middle. It ends [_graceSlurEndGap] left of
+/// [to], the principal's lowest head, or of what stands at that head's left
+/// or under it: a down stem whose left edge is [stemLeft], or accidentals or
+/// ledger lines whose left edge is [before]. It ends a little below the
+/// head's middle, or, to a higher principal, rising no more than the pitch
+/// does.
 ///
-/// Its arc bulges square to the line between its ends, as MuseScore's
-/// `computeBezier` bends a slur along its own slant, so a slur between heads
-/// far apart in pitch is a shallow arc along its slant and not a hook. It
-/// stays between its ends' x, so a steep one cannot bulge past the first
-/// grace into the note before. The
-/// arc is [_graceSlurArc] of that line's length high, at most the grace
-/// scale's share of [slurRise], and deeper only as far as it takes to pass
-/// [_graceSlurClearance] under the graces after the first: under the
-/// round of each of their [heads], an ellipse in its box, and under each
-/// box of [under], their accidentals.
+/// Its arc bulges square to the line between its ends, as LilyPond and
+/// MuseScore bend a slur along its own slant, [_graceSlurArc] of that line's
+/// length high and at most [_graceSlurRise], so a slur between heads far
+/// apart in pitch is a shallow arc along its slant. It stays between its
+/// ends' x, so a steep one cannot bulge past the first grace into the note
+/// before. Where it would pass closer than [_graceSlurClearance] under the
+/// graces after the first, under the round of each of their [heads], an
+/// ellipse in its box, or under a box of [under], their accidentals, its
+/// end goes lower, as LilyPond tries lower ends until a slur clears what it
+/// spans.
 CurveDraw graceSlur(
   Box from,
   Box to, {
@@ -661,43 +661,32 @@ CurveDraw graceSlur(
   final endThickness = defaults.slurEndpointThickness * scale;
   final midThickness = defaults.slurMidpointThickness * scale;
   final start = SpPoint(
-    (from.left + from.right) / 2,
-    from.bottom + _graceSlurDrop * scale,
+    from.left + from.width * _graceSlurStartAcross,
+    from.bottom + _graceSlurDrop,
   );
-  final beside = [
-    if (stemLeft != null) stemLeft - _graceSlurStemGap,
-    if (before != null) before - _graceSlurStemGap,
-  ].fold(to.left + to.width / 3, math.min);
-  final end = SpPoint(
-    beside,
-    beside < to.left
-        ? [...heads, ...under].fold(
-            to.bottom,
-            (y, box) => math.max(y, box.bottom + _graceSlurDrop * scale),
-          )
-        : to.bottom + _graceSlurDrop,
-  );
-  final dx = end.x - start.x;
-  final dy = end.y - start.y;
-  final length = math.sqrt(dx * dx + dy * dy);
-  // Square to the line, toward larger y while the slur runs right.
-  final nx = -dy / length;
-  final ny = dx / length;
-  CurveDraw curve(double height) {
-    // A cubic's middle moves three quarters of its control points' move.
-    final pull = height / 0.75;
+  final endX =
+      [to.left, ?stemLeft, ?before].reduce(math.min) - _graceSlurEndGap;
+  CurveDraw curve(double endY) {
+    final end = SpPoint(endX, endY);
+    final dx = end.x - start.x;
+    final dy = end.y - start.y;
+    final length = math.sqrt(dx * dx + dy * dy);
+    final height = math.min(_graceSlurArc * length, _graceSlurRise);
+    // Square to the line, toward larger y while the slur runs right. A
+    // cubic's middle moves three quarters of its control points' move.
+    final pull = height / 0.75 / length;
     // Kept between the ends, the curve never reaches past the first grace
     // into the note before it, nor under the principal past its end.
     double between(double x) => x.clamp(start.x, end.x);
     return CurveDraw(
       start: start,
       control1: SpPoint(
-        between(start.x + dx / 4 + nx * pull),
-        start.y + dy / 4 + ny * pull,
+        between(start.x + dx / 4 - dy * pull),
+        start.y + dy / 4 + dx * pull,
       ),
       control2: SpPoint(
-        between(start.x + 3 * dx / 4 + nx * pull),
-        start.y + 3 * dy / 4 + ny * pull,
+        between(start.x + 3 * dx / 4 - dy * pull),
+        start.y + 3 * dy / 4 + dx * pull,
       ),
       end: end,
       endThickness: endThickness,
@@ -707,16 +696,12 @@ CurveDraw graceSlur(
     );
   }
 
-  var height = math.min(_graceSlurArc * length, slurRise * scale);
   final inner = (endThickness + midThickness) / 2;
-  // Each point of the curve moves down in step with the height, so each
-  // tested point says how much more height clears what stands over it.
-  for (var pass = 0; pass < 3; pass++) {
-    final shape = curve(height);
-    var more = 0.0;
+  // Whether some point of [shape] comes closer than the clearance to the
+  // round of one of [heads], an ellipse in its box, or to a box of [under].
+  bool meets(CurveDraw shape) {
     for (var i = 1; i < _graceSlurPoints; i++) {
-      final t = i / _graceSlurPoints;
-      final point = shape.pointAt(t);
+      final point = shape.pointAt(i / _graceSlurPoints);
       for (final (box, oval) in [
         for (final box in heads) (box, true),
         for (final box in under) (box, false),
@@ -726,38 +711,54 @@ CurveDraw graceSlur(
         }
         final across = (2 * point.x - box.left - box.right) / box.width;
         final bottom = oval
-            ? (box.top + box.bottom) / 2 +
-                  box.height / 2 * math.sqrt(1 - across * across)
+            ? _middle(box) + box.height / 2 * math.sqrt(1 - across * across)
             : box.bottom;
-        final short = bottom + _graceSlurClearance + inner - point.y;
-        if (short > 0) {
-          more = math.max(more, short / (3 * t * (1 - t) * ny / 0.75));
+        if (point.y < bottom + _graceSlurClearance + inner) {
+          return true;
         }
       }
     }
-    if (more <= 1e-9) {
-      break;
-    }
-    height += more;
+    return false;
   }
-  return curve(height);
+
+  // To a higher principal it rises no more than the pitch does.
+  var endY = math.max(
+    _middle(to) + to.height * _graceSlurEndDepth,
+    start.y + math.min(0, _middle(to) - _middle(from)),
+  );
+  for (var step = 0; step < _graceSlurSteps && meets(curve(endY)); step++) {
+    endY += _graceSlurStep;
+  }
+  return curve(endY);
 }
 
-/// How far below a head a grace slur's end sits, in the head's own staff
-/// spaces: MuseScore's 0.9 spaces from the head's middle, less half a head.
+/// How far below a grace head a grace slur starts. LilyPond starts one
+/// about half a space below.
 const double _graceSlurDrop = 0.4;
 
-/// How far left of a down stem a grace slur ends, as MuseScore's
-/// `stemOffsetX`.
-const double _graceSlurStemGap = 0.35;
+/// Where across the first grace head a grace slur starts, from its left.
+const double _graceSlurStartAcross = 0.6;
 
-/// A grace slur's arc height against its length, flatter than the quarter
-/// a written slur takes.
-const double _graceSlurArc = 0.12;
+/// How far left of the principal's head, or of its down stem, accidentals
+/// or ledger lines, a grace slur ends.
+const double _graceSlurEndGap = 0.2;
+
+/// How far below the middle of the principal's head a grace slur ends,
+/// against the head's height.
+const double _graceSlurEndDepth = 0.3;
+
+/// A grace slur's arc height against its length, and its most.
+const double _graceSlurArc = 0.15;
+const double _graceSlurRise = 0.35;
 
 /// How many points along a grace slur are tested against what it passes
 /// under.
 const int _graceSlurPoints = 16;
+
+/// How far a grace slur's end is lowered at a time to pass under the graces
+/// between, and at most how many times.
+const double _graceSlurStep = 0.1;
+const int _graceSlurSteps = 80;
 
 /// Clear space between a grace slur's ink and the heads it passes under.
 const double _graceSlurClearance = 0.2;
