@@ -1,6 +1,6 @@
 ## 0.9.0
 * `SheetView` beams grace notes of an eighth or shorter that stand next to each other, as MuseScore 4 does, and a quarter or longer grace breaks the beam. A grace outside a group keeps its flag. In a beamed group only the first grace can have a slash, and only when it is an acciaccatura. From `khuur_score_layout` 0.9.0.
-* `SheetView` draws a slur below a chord's grace notes, from the first grace to the chord, as an engraver adds one. The score stores nothing for it. It is left out when the only grace is tied to the chord, and a written slur that starts on the chord is drawn as well. A tap on a grace's beam or slur selects the chord, as a tap on its head does. From `khuur_score_layout` 0.9.0.
+* `SheetView` draws a slur below a chord's grace notes, a shallow arc from under the first grace to under or just left of the chord, as an engraver adds one, and stands the graces a space clear of the chord. The score stores nothing for it. It is left out when the only grace is tied to the chord, and a written slur that starts on the chord is drawn as well. A tap on a grace's beam or slur selects the chord, as a tap on its head does. From `khuur_score_layout` 0.9.0.
 * Depends on `khuur_score_layout` 0.9.0. `khuur_score_model` stays at 0.8.0.
 
 ## 0.8.0

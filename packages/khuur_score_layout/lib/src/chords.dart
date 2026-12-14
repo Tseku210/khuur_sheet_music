@@ -42,9 +42,13 @@ const double _dotGap = 0.5;
 const double _dotSpacing = 0.25;
 
 /// Clear space between the last grace and its principal, and between
-/// graces.
-const double _graceGap = 0.5;
-const double _graceSpacing = 0.3;
+/// graces. MuseScore's `graceToMainNoteDist` and `graceToGraceNoteDist`
+/// are 0.45 and 0.3, but its slur bends around what it meets. Here the
+/// grace slur is a plain arc, so the group stands further off to give it
+/// room to end under or beside the principal, and reads as its own figure
+/// before the note.
+const double _graceGap = 1;
+const double _graceSpacing = 0.5;
 
 /// The slash of the first acciaccatura of a beamed run. As in MuseScore's
 /// `TLayout::layoutStemSlash`, it starts half a grace head left of the
@@ -485,8 +489,9 @@ List<Drawable> loneNote({
 /// engraver adds one, and the score stores nothing for it. It is left out
 /// when the only grace is tied to the principal, where the tie already
 /// joins them. A written slur that starts on the principal is drawn as
-/// well: the grace slur ends before the principal's ink, so the two meet at
-/// the principal and neither moves the other.
+/// well, and neither moves the other: the grace slur ends under the first
+/// third of the principal's head, or left of its down stem or its
+/// accidentals, and the written one starts where it would with no graces.
 ///
 /// Every curve lies inside the principal's slice, so it is a bar item and
 /// never crosses a barline.
@@ -531,6 +536,10 @@ List<BarItem> graceItems(
   }
   final first = plan.graces.firstOrNull;
   if (first != null && !(plan.graces.length == 1 && tiedToPrincipal)) {
+    final accidentals = [
+      for (final drawable in plan._ink.drawables)
+        if (drawable.ink == InkRole.accidental) drawable.bounds.left,
+    ];
     items.add(
       BarItem(
         slice,
@@ -538,10 +547,21 @@ List<BarItem> graceItems(
         graceSlur(
           _lowest(first.headBoxes.values).shift(first.x, 0),
           _lowest(plan.headBoxes.values),
-          left: plan._ink.left,
-          under: [
+          stemLeft:
+              plan.stem == StemSide.down &&
+                  _stemmingOf(plan.chord.value.base) != _Stemming.none
+              ? plan._ink.stemX - style.font.defaults.stemThickness / 2
+              : null,
+          before: accidentals.isEmpty ? null : accidentals.reduce(math.min),
+          heads: [
             for (final grace in plan.graces.skip(1))
               for (final box in grace.headBoxes.values) box.shift(grace.x, 0),
+          ],
+          under: [
+            for (final grace in plan.graces.skip(1))
+              for (final drawable in grace._ink.drawables)
+                if (drawable.ink == InkRole.accidental)
+                  drawable.bounds.shift(grace.x, 0),
           ],
           owner: owner,
           style: style,

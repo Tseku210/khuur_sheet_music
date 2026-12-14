@@ -853,10 +853,10 @@ void main() {
           head.bounds.width,
           closeTo(headBox.width * style.graceScale, 1e-9),
         );
-        expect(right, closeTo(-0.5, 1e-9));
+        expect(right, closeTo(-1, 1e-9), reason: 'a space clear');
         expect(flagsIn(items).single.glyph, Glyph.flag8thUp);
         expect(slashesIn(items), hasLength(1));
-        expect(plan.reach.left, greaterThan(0.5));
+        expect(plan.reach.left, greaterThan(1));
       },
     );
 
@@ -933,7 +933,7 @@ void main() {
     });
 
     test('one acciaccatura keeps its flag and its slash, and a slur runs from '
-        'under it to just before the principal', () {
+        'under it to just left of the down stem of the principal', () {
       final plan = planOf(
         barOf([
           chordOf(1, 'C5', graces: [graceOf(2, 'B4')]),
@@ -949,8 +949,13 @@ void main() {
       expect(slur.owner, ElementOwner(plan.timed.ref));
       expect(slur.start.x, closeTo(centreX(grace.bounds), 1e-9));
       expect(slur.start.y, greaterThan(grace.bounds.bottom));
-      expect(slur.end.x, lessThan(plan.headsBox.left));
-      expect(slur.pointAt(0.5).y, greaterThan(slur.start.y), reason: 'below');
+      expect(plan.stem, StemSide.down);
+      expect(slur.bounds.right, lessThan(plan.headsBox.left));
+      expect(
+        slur.pointAt(0.5).y,
+        greaterThan((slur.start.y + slur.end.y) / 2),
+        reason: 'below',
+      );
     });
 
     test('two sixteenth appoggiaturas share one beam of two lines, with no '
@@ -1108,6 +1113,191 @@ void main() {
 
       expect(items.whereType<CurveDraw>().single.ink, InkRole.tie);
     });
+
+    group('as a player entered them, a lone acciaccatura before a stem-up '
+        'half and two beamed appoggiaturas before a stem-down one', () {
+      final entered = [
+        (
+          name: 'D5 before A4',
+          plan: planOf(
+            barOf([
+              restOf(1, half),
+              chordOf(2, 'A4', value: half, graces: [graceOf(3, 'D5')]),
+            ]),
+            index: 1,
+          ),
+          stem: StemSide.up,
+        ),
+        (
+          name: 'F5 C5 before B4',
+          plan: planOf(
+            barOf([
+              restOf(1, half),
+              chordOf(
+                2,
+                'B4',
+                value: half,
+                graces: [
+                  graceOf(
+                    3,
+                    'F5',
+                    kind: GraceKind.appoggiatura,
+                    value: sixteenth,
+                  ),
+                  graceOf(
+                    4,
+                    'C5',
+                    kind: GraceKind.appoggiatura,
+                    value: sixteenth,
+                  ),
+                ],
+              ),
+            ]),
+            index: 1,
+          ),
+          stem: StemSide.down,
+        ),
+      ];
+
+      Box graceHead(ChordPlan plan, int index) {
+        final grace = plan.graces[index];
+        return grace.headBoxes.values.single.shift(grace.x, 0);
+      }
+
+      test('the last grace head stands at least a space clear of the '
+          'principal head', () {
+        for (final (:name, :plan, stem: _) in entered) {
+          expect(
+            plan.headsBox.left - graceHead(plan, plan.graces.length - 1).right,
+            greaterThanOrEqualTo(1 - 1e-9),
+            reason: name,
+          );
+        }
+      });
+
+      test('the slur starts under the first grace head', () {
+        for (final (:name, :plan, stem: _) in entered) {
+          final slur = slursIn(graceDrawables(plan)).single;
+          final head = graceHead(plan, 0);
+
+          expect(slur.start.x, closeTo(centreX(head), 1e-9), reason: name);
+          expect(slur.start.y, greaterThan(head.bottom), reason: name);
+        }
+      });
+
+      test('the slur ends under the left half of a stem-up principal head, '
+          'and left of a down stem, clear of it', () {
+        for (final (:name, :plan, :stem) in entered) {
+          final slur = slursIn(graceDrawables(plan)).single;
+          final head = plan.headsBox;
+
+          expect(plan.stem, stem, reason: name);
+          if (stem == StemSide.up) {
+            expect(slur.end.x, greaterThan(head.left), reason: name);
+            expect(slur.end.x, lessThan(centreX(head)), reason: name);
+            expect(slur.end.y, greaterThan(head.bottom), reason: name);
+          } else {
+            final down = stemsIn(
+              placeChord(
+                plan,
+                slice: 0,
+                staff: 0,
+              ).map((item) => item.drawable),
+            ).single;
+            expect(
+              slur.bounds.right,
+              lessThan(down.bounds.left),
+              reason: '$name: the whole slur is left of the stem',
+            );
+            expect(slur.end.y, greaterThanOrEqualTo(head.bottom), reason: name);
+          }
+        }
+      });
+
+      test('the slur passes under the grace heads after the first', () {
+        for (final (:name, :plan, stem: _) in entered) {
+          final slur = slursIn(graceDrawables(plan)).single;
+          for (var index = 1; index < plan.graces.length; index++) {
+            final head = graceHead(plan, index);
+            for (var t = 0.0; t <= 1; t += 1 / 64) {
+              final point = slur.pointAt(t);
+              if (point.x >= head.left && point.x <= head.right) {
+                expect(point.y, greaterThan(head.bottom), reason: '$name $t');
+              }
+            }
+          }
+        }
+      });
+
+      test('the slur is a shallow arc, no deeper off the line between its '
+          'ends than a quarter of that line, as a short written slur', () {
+        for (final (:name, :plan, stem: _) in entered) {
+          final slur = slursIn(graceDrawables(plan)).single;
+          final dx = slur.end.x - slur.start.x;
+          final dy = slur.end.y - slur.start.y;
+          final length = math.sqrt(dx * dx + dy * dy);
+          var deepest = 0.0;
+          for (var t = 0.0; t <= 1; t += 1 / 64) {
+            final point = slur.pointAt(t);
+            final off =
+                ((point.x - slur.start.x) * dy -
+                    (point.y - slur.start.y) * dx) /
+                length;
+            expect(off, lessThanOrEqualTo(1e-9), reason: '$name: below');
+            deepest = math.max(deepest, -off);
+          }
+
+          expect(deepest, greaterThan(0), reason: name);
+          expect(deepest, lessThanOrEqualTo(length / 4), reason: name);
+        }
+      });
+
+      test('the slur stays inside the principal\'s reach', () {
+        for (final (:name, :plan, stem: _) in entered) {
+          final slur = slursIn(graceDrawables(plan)).single;
+
+          expect(
+            slur.bounds.left,
+            greaterThanOrEqualTo(-plan.reach.left),
+            reason: name,
+          );
+        }
+      });
+    });
+
+    test('a slur ends left of the accidental of its principal', () {
+      final plan = planOf(
+        barOf([
+          chordOf(1, 'C#5', stem: StemDirection.up, graces: [graceOf(2, 'A4')]),
+        ]),
+      );
+      final sharp = accidentalsIn(
+        placeChord(
+          plan,
+          slice: 0,
+          staff: 0,
+        ).map((item) => item.drawable),
+      ).single;
+      final slur = slursIn(graceDrawables(plan)).single;
+
+      expect(slur.bounds.right, lessThan(sharp.bounds.left));
+    });
+
+    test(
+      'a slur to a down stem ends below a grace lower than its principal',
+      () {
+        final plan = planOf(
+          barOf([
+            chordOf(1, 'C5', graces: [graceOf(2, 'C5'), graceOf(3, 'G4')]),
+          ]),
+        );
+        final low = plan.graces.last.headBoxes.values.single;
+        final slur = slursIn(graceDrawables(plan)).single;
+
+        expect(plan.stem, StemSide.down);
+        expect(slur.end.y, greaterThan(low.bottom));
+      },
+    );
 
     test('a chord without graces plans none', () {
       expect(planOf(barOf([chordOf(1, 'C5')])).graces, isEmpty);

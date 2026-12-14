@@ -623,49 +623,138 @@ CurveDraw graceTie(
   );
 }
 
-/// The slur from the first grace chord of a principal to the principal. It
-/// curves below, since grace stems are up, at the style's grace scale. It
-/// starts under [from], the first grace's lowest head, and ends a tie's gap
-/// before [left], where the principal's ink starts, level with the bottom of
-/// [to], the principal's lowest head. So it stops short of a down stem,
-/// which leaves the head's left side, and of the principal's accidentals
-/// and ledger lines. It is fitted under [under], the heads of the graces
-/// after the first, as `slurOver` fits a written slur over its notes.
+/// The slur from the first grace chord of a principal to the principal,
+/// below, since grace stems are up. It starts [_graceSlurDrop] grace spaces
+/// under the middle of [from], the first grace's lowest head, as MuseScore's
+/// `SlurTieLayout::slurPos` puts a slur's end under a head.
+///
+/// It ends under the first third of [to], the principal's lowest head,
+/// [_graceSlurDrop] spaces below it, unless something leaves that head's
+/// left side: a down stem whose left edge is [stemLeft], or accidentals
+/// whose left edge is [before]. Then it ends [_graceSlurStemGap] left of
+/// them, level with the head's bottom, or lower, under the lowest of
+/// [heads] and [under], as MuseScore floats a slur's end along a stem.
+///
+/// Its arc bulges square to the line between its ends, as MuseScore's
+/// `computeBezier` bends a slur along its own slant, so a slur between heads
+/// far apart in pitch is a shallow arc along its slant and not a hook. The
+/// arc is [_graceSlurArc] of that line's length high, at most the grace
+/// scale's share of [slurRise], and deeper only as far as it takes to pass
+/// [_graceSlurClearance] under the graces after the first: under the
+/// round of each of their [heads], an ellipse in its box, and under each
+/// box of [under], their accidentals.
 CurveDraw graceSlur(
   Box from,
   Box to, {
-  required double left,
+  required double? stemLeft,
+  required double? before,
+  required List<Box> heads,
   required List<Box> under,
   required Owner owner,
   required EngravingStyle style,
 }) {
   final scale = style.graceScale;
   final defaults = style.font.defaults;
-  final gap = _tieGap * scale;
-  final start = SpPoint((from.left + from.right) / 2, from.bottom + gap);
-  final stop = SpPoint(left - gap, to.bottom);
-  final rise = slurRise * scale;
-  final lowest = under.fold(
-    math.max(start.y, stop.y),
-    (y, box) => math.max(y, box.bottom),
+  final endThickness = defaults.slurEndpointThickness * scale;
+  final midThickness = defaults.slurMidpointThickness * scale;
+  final start = SpPoint(
+    (from.left + from.right) / 2,
+    from.bottom + _graceSlurDrop * scale,
   );
-  return slurOver(
-    start,
-    stop,
-    side: Side.below,
-    rise: rise,
-    limit: lowest + 2 * rise,
-    under: [
-      for (final box in under)
-        (left: box.left, right: box.right, edge: box.bottom),
-    ],
-    fromCut: false,
-    toCut: false,
-    endThickness: defaults.slurEndpointThickness * scale,
-    midThickness: defaults.slurMidpointThickness * scale,
-    owner: owner,
+  final beside = [
+    if (stemLeft != null) stemLeft - _graceSlurStemGap,
+    if (before != null) before - _graceSlurStemGap,
+  ].fold(to.left + to.width / 3, math.min);
+  final end = SpPoint(
+    beside,
+    beside < to.left
+        ? [...heads, ...under].fold(
+            to.bottom,
+            (y, box) => math.max(y, box.bottom + _graceSlurDrop * scale),
+          )
+        : to.bottom + _graceSlurDrop,
   );
+  final dx = end.x - start.x;
+  final dy = end.y - start.y;
+  final length = math.sqrt(dx * dx + dy * dy);
+  // Square to the line, toward larger y while the slur runs right.
+  final nx = -dy / length;
+  final ny = dx / length;
+  CurveDraw curve(double height) {
+    // A cubic's middle moves three quarters of its control points' move.
+    final pull = height / 0.75;
+    return CurveDraw(
+      start: start,
+      control1: SpPoint(
+        start.x + dx / 4 + nx * pull,
+        start.y + dy / 4 + ny * pull,
+      ),
+      control2: SpPoint(
+        start.x + 3 * dx / 4 + nx * pull,
+        start.y + 3 * dy / 4 + ny * pull,
+      ),
+      end: end,
+      endThickness: endThickness,
+      midThickness: midThickness,
+      ink: InkRole.slur,
+      owner: owner,
+    );
+  }
+
+  var height = math.min(_graceSlurArc * length, slurRise * scale);
+  final inner = (endThickness + midThickness) / 2;
+  // The curve's points move with the height along the square, so each
+  // tested point says how much more height clears what stands over it.
+  for (var pass = 0; pass < 3; pass++) {
+    final shape = curve(height);
+    var more = 0.0;
+    for (var i = 1; i < _graceSlurPoints; i++) {
+      final t = i / _graceSlurPoints;
+      final point = shape.pointAt(t);
+      for (final (box, oval) in [
+        for (final box in heads) (box, true),
+        for (final box in under) (box, false),
+      ]) {
+        if (point.x < box.left || point.x > box.right) {
+          continue;
+        }
+        final across = (2 * point.x - box.left - box.right) / box.width;
+        final bottom = oval
+            ? (box.top + box.bottom) / 2 +
+                  box.height / 2 * math.sqrt(1 - across * across)
+            : box.bottom;
+        final short = bottom + _graceSlurClearance + inner - point.y;
+        if (short > 0) {
+          more = math.max(more, short / (3 * t * (1 - t) * ny / 0.75));
+        }
+      }
+    }
+    if (more <= 1e-9) {
+      break;
+    }
+    height += more;
+  }
+  return curve(height);
 }
+
+/// How far below a head a grace slur's end sits, in the head's own staff
+/// spaces: MuseScore's 0.9 spaces from the head's middle, less half a head.
+const double _graceSlurDrop = 0.4;
+
+/// How far left of a down stem a grace slur ends, as MuseScore's
+/// `stemOffsetX`.
+const double _graceSlurStemGap = 0.35;
+
+/// A grace slur's arc height against its length, flatter than the quarter
+/// a written slur takes.
+const double _graceSlurArc = 0.12;
+
+/// How many points along a grace slur are tested against what it passes
+/// under.
+const int _graceSlurPoints = 16;
+
+/// Clear space between a grace slur's ink and the heads it passes under.
+const double _graceSlurClearance = 0.2;
 
 double _middle(Box box) => (box.top + box.bottom) / 2;
 

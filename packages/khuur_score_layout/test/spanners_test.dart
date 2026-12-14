@@ -331,6 +331,45 @@ void main() {
       },
     );
 
+    test('graces and their slur stand clear of the rest before their '
+        'principal', () {
+      final score = scoreOf([
+        [
+          restOf(1, NoteValue.half),
+          chordOf(
+            2,
+            'B4',
+            value: NoteValue.half,
+            graces: [
+              graceOf(
+                90,
+                'F5',
+                kind: GraceKind.appoggiatura,
+                value: NoteValue.sixteenth,
+              ),
+              graceOf(
+                91,
+                'C5',
+                kind: GraceKind.appoggiatura,
+                value: NoteValue.sixteenth,
+              ),
+            ],
+          ),
+        ],
+      ]);
+      final system = sheetOf(score).systemAt(0);
+      final rest = glyphsOf(
+        system,
+        owner: ElementOwner(eventRef(score, 0, 1)),
+      ).single.bounds;
+      final grace = system.drawables
+          .where((d) => d.owner == ElementOwner(eventRef(score, 0, 2)))
+          .map((d) => d.bounds.left)
+          .reduce(min);
+
+      expect(grace, greaterThan(rest.right));
+    });
+
     test('a grace tie runs from the grace head to the principal head of its '
         'tone and belongs to the principal', () {
       final score = scoreOf([
@@ -499,7 +538,16 @@ void main() {
 
         expect(plain.grace, isNull, reason: pitch);
         expect(graced.grace!.ink, InkRole.slur, reason: pitch);
-        expect(graced.grace!.end.x, lessThan(graced.head.left), reason: pitch);
+        expect(
+          graced.grace!.end.x,
+          pitch == 'G4'
+              ? inInclusiveRange(
+                  graced.head.left,
+                  (graced.head.left + graced.head.right) / 2,
+                )
+              : lessThan(graced.head.left),
+          reason: '$pitch: under a stem-up head, left of a down stem',
+        );
         expect(
           graced.slur.start.x - graced.head.left,
           closeTo(plain.slur.start.x - plain.head.left, 1e-9),
