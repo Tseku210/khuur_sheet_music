@@ -1299,6 +1299,47 @@ void main() {
       },
     );
 
+    test('a slur ends left of the ledger lines under its principal', () {
+      for (final (principal, grace, stem) in [
+        ('B5', 'D6', StemDirection.auto),
+        ('C6', 'E6', StemDirection.up),
+      ]) {
+        final plan = planOf(
+          barOf([
+            chordOf(1, principal, stem: stem, graces: [graceOf(2, grace)]),
+          ]),
+        );
+        final ledgers = [
+          for (final item in placeChord(plan, slice: 0, staff: 0))
+            if (item.drawable case final LineDraw line
+                when line.ink == InkRole.ledgerLine)
+              line,
+        ];
+        final slur = slursIn(graceDrawables(plan)).single;
+
+        expect(ledgers, isNotEmpty, reason: principal);
+        for (final ledger in ledgers) {
+          expect(slur.bounds.right, lessThan(ledger.from.x), reason: principal);
+        }
+      }
+    });
+
+    test('a steep slur stays between its first grace and its principal', () {
+      final plan = planOf(
+        barOf([
+          chordOf(1, 'G4', graces: [graceOf(2, 'C6'), graceOf(3, 'G4')]),
+        ]),
+      );
+      final first = plan.graces.first;
+      final slur = slursIn(graceDrawables(plan)).single;
+
+      expect(
+        slur.bounds.left,
+        greaterThanOrEqualTo(first.headBoxes.values.single.left + first.x),
+      );
+      expect(slur.bounds.left, greaterThanOrEqualTo(-plan.reach.left));
+    });
+
     test('a chord without graces plans none', () {
       expect(planOf(barOf([chordOf(1, 'C5')])).graces, isEmpty);
     });

@@ -490,8 +490,9 @@ List<Drawable> loneNote({
 /// when the only grace is tied to the principal, where the tie already
 /// joins them. A written slur that starts on the principal is drawn as
 /// well, and neither moves the other: the grace slur ends under the first
-/// third of the principal's head, or left of its down stem or its
-/// accidentals, and the written one starts where it would with no graces.
+/// third of the principal's head, or left of its down stem, its accidentals
+/// or the ledger lines under it, and the written one starts where it would
+/// with no graces.
 ///
 /// Every curve lies inside the principal's slice, so it is a bar item and
 /// never crosses a barline.
@@ -536,9 +537,21 @@ List<BarItem> graceItems(
   }
   final first = plan.graces.firstOrNull;
   if (first != null && !(plan.graces.length == 1 && tiedToPrincipal)) {
-    final accidentals = [
+    final lowest = _lowest(plan.headBoxes.values);
+    // A ledger line under the head lies at least half a space below its
+    // middle, and one through it lies on it.
+    final belowHead = (lowest.top + lowest.bottom) / 2 + 0.25;
+    final before = [
       for (final drawable in plan._ink.drawables)
-        if (drawable.ink == InkRole.accidental) drawable.bounds.left,
+        if (drawable.ink == InkRole.accidental)
+          drawable.bounds.left
+        else if (drawable
+            case LineDraw(
+              ink: InkRole.ledgerLine,
+              :final from,
+            )
+            when from.y > belowHead)
+          from.x,
     ];
     items.add(
       BarItem(
@@ -546,13 +559,13 @@ List<BarItem> graceItems(
         staff,
         graceSlur(
           _lowest(first.headBoxes.values).shift(first.x, 0),
-          _lowest(plan.headBoxes.values),
+          lowest,
           stemLeft:
               plan.stem == StemSide.down &&
                   _stemmingOf(plan.chord.value.base) != _Stemming.none
               ? plan._ink.stemX - style.font.defaults.stemThickness / 2
               : null,
-          before: accidentals.isEmpty ? null : accidentals.reduce(math.min),
+          before: before.isEmpty ? null : before.reduce(math.min),
           heads: [
             for (final grace in plan.graces.skip(1))
               for (final box in grace.headBoxes.values) box.shift(grace.x, 0),

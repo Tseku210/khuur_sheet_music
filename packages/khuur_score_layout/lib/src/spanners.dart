@@ -630,14 +630,17 @@ CurveDraw graceTie(
 ///
 /// It ends under the first third of [to], the principal's lowest head,
 /// [_graceSlurDrop] spaces below it, unless something leaves that head's
-/// left side: a down stem whose left edge is [stemLeft], or accidentals
-/// whose left edge is [before]. Then it ends [_graceSlurStemGap] left of
+/// left side or runs under it: a down stem whose left edge is [stemLeft], or
+/// accidentals or ledger lines below the head whose left edge is [before].
+/// Then it ends [_graceSlurStemGap] left of
 /// them, level with the head's bottom, or lower, under the lowest of
 /// [heads] and [under], as MuseScore floats a slur's end along a stem.
 ///
 /// Its arc bulges square to the line between its ends, as MuseScore's
 /// `computeBezier` bends a slur along its own slant, so a slur between heads
-/// far apart in pitch is a shallow arc along its slant and not a hook. The
+/// far apart in pitch is a shallow arc along its slant and not a hook. It
+/// stays between its ends' x, so a steep one cannot bulge past the first
+/// grace into the note before. The
 /// arc is [_graceSlurArc] of that line's length high, at most the grace
 /// scale's share of [slurRise], and deeper only as far as it takes to pass
 /// [_graceSlurClearance] under the graces after the first: under the
@@ -683,14 +686,17 @@ CurveDraw graceSlur(
   CurveDraw curve(double height) {
     // A cubic's middle moves three quarters of its control points' move.
     final pull = height / 0.75;
+    // Kept between the ends, the curve never reaches past the first grace
+    // into the note before it, nor under the principal past its end.
+    double between(double x) => x.clamp(start.x, end.x);
     return CurveDraw(
       start: start,
       control1: SpPoint(
-        start.x + dx / 4 + nx * pull,
+        between(start.x + dx / 4 + nx * pull),
         start.y + dy / 4 + ny * pull,
       ),
       control2: SpPoint(
-        start.x + 3 * dx / 4 + nx * pull,
+        between(start.x + 3 * dx / 4 + nx * pull),
         start.y + 3 * dy / 4 + ny * pull,
       ),
       end: end,
@@ -703,7 +709,7 @@ CurveDraw graceSlur(
 
   var height = math.min(_graceSlurArc * length, slurRise * scale);
   final inner = (endThickness + midThickness) / 2;
-  // The curve's points move with the height along the square, so each
+  // Each point of the curve moves down in step with the height, so each
   // tested point says how much more height clears what stands over it.
   for (var pass = 0; pass < 3; pass++) {
     final shape = curve(height);
