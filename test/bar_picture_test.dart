@@ -159,6 +159,21 @@ final Map<String, Score> bars = {
       ]),
     ],
   ]),
+  // Graces and principals above the staff and below it, so the slur meets
+  // ledger lines.
+  'grace_ledgers': oneBar([
+    chordOf(1, 'B5', graces: [graceOf(2, 'D6')]),
+    chordOf(
+      3,
+      'D6',
+      graces: [
+        graceOf(4, 'F6', value: sixteenth),
+        graceOf(5, 'E6', value: sixteenth),
+      ],
+    ),
+    chordOf(6, 'C6', stem: StemDirection.up, graces: [graceOf(7, 'E6')]),
+    chordOf(8, 'A3', graces: [graceOf(9, 'C4')]),
+  ]),
   'grace_ties': oneBar([
     chordOf(1, 'E4', graces: [graceOf(2, 'G4', letRing: true)]),
     chordOf(3, 'F4', graces: [graceOf(4, 'D4', tie: true), graceOf(5, 'D4')]),
