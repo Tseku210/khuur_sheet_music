@@ -1,3 +1,8 @@
+## 0.8.1
+* `PlaybackCompiler` trills on through a tie from a trilled chord that lands in another voice of its staff, also when that voice plays the tied tone earlier in the bar. Before, the earlier note took the trill, and the note the tie lands on played plain.
+* `scoreFromMusicXml` refuses a `<chord/>` note that follows a `<backup>` or a `<forward>` with a `ScoreFormatException`, as it refuses one that follows a rest. Before, the note joined the chord written before the move, in that chord's voice and at its time, whatever voice the note named.
+* `scoreFromMusicXml` pairs each slur, or other line, whose stop is written before its start with its own stop, also when two such stops of one number come first, as when voice one holds the ends of two slurs of voice two. Before, the first start took the last of those stops and the second slur was dropped.
+
 ## 0.8.0
 * `Slur` gains `above`, the side the slur is drawn on in every bar it crosses: above its notes when true and below them when false. When it is null, as in `Slur()`, layout picks the side. Two slurs that differ only in `above` are not equal. An edit that changes the notes under a slur keeps its side. No edit sets the side yet, so an app sets it with `AddSpanner(kind: Slur(above: true), ...)`.
 * The JSON format writes a slur's side as `"above"`, and only when the slur has one, so a score without one is written as before and the format's version does not change. `khuur_score_model` 0.7.0 reads a file with the key, and drops the side when it saves the score again.
