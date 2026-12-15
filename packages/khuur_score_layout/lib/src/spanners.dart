@@ -273,7 +273,9 @@ final class TieOpen extends TieEnd {
 
 /// The tie ends of one staff of a bar, from `StaffView.ties` and
 /// `StaffView.tiedIn`. Each anchor is the head's edge at its vertical
-/// middle, a little outside it. Each end reserves [tieRise] in [skyline]
+/// middle, a little outside it. A tie that lands on a chord with grace
+/// notes stops before them instead, at the height of its head: the graces
+/// and their slur stand where it would run, between the two heads. Each end reserves [tieRise] in [skyline]
 /// from its head to the bar's edge, or between its two heads. [left] is the
 /// bar's content start in bar space, where an arriving half tie begins.
 List<TieEnd> tieEnds(
@@ -374,6 +376,25 @@ List<({int slice, double right})> letRingReach(
           ),
   ];
 }
+
+/// The slice and left reach of every tie of [view] that ends in the bar it
+/// started in, before the grace notes of the chord it lands on (see
+/// [tieEnds]). The tie is content left of that chord, like its graces, so
+/// spacing keeps it [letRingLength] long.
+List<({int slice, double left})> gracedTieReach(
+  StaffView view,
+  Map<EventId, PlacedChord> chords,
+) => [
+  for (final tie in view.ties)
+    if (tie.to case final target?
+        when !tie.crossesBarline && _holds(chords, target))
+      if (chords[target.event.id] case final placed?
+          when placed.plan.graces.isNotEmpty)
+        (
+          slice: placed.slice,
+          left: placed.plan.reach.left + _tieGap + letRingLength,
+        ),
+];
 
 /// The slice and right reach of what every line starting in [view] starts
 /// with: a tempo line's text, a pedal line's "Ped.", an octave line's glyph
@@ -504,10 +525,13 @@ BarAnchor _tieAnchor(
   required int staff,
   required bool leaving,
 }) {
-  final head = placed.plan.headBoxes[note]!;
+  final plan = placed.plan;
+  final head = plan.headBoxes[note]!;
   return (
     slice: placed.slice,
-    dx: leaving ? head.right + _tieGap : head.left - _tieGap,
+    dx: leaving
+        ? head.right + _tieGap
+        : (plan.graces.isEmpty ? head.left : -plan.reach.left) - _tieGap,
     staff: staff,
     dy: (head.top + head.bottom) / 2,
   );
@@ -528,6 +552,14 @@ Side _tieSide(ChordPlan plan, NoteId note) {
   return plan.stem == StemSide.up ? Side.below : Side.above;
 }
 
+/// Where a tie from [start] stops when its anchor is [stop]: there, and
+/// never left of [start]. Spacing keeps the anchor right of [start]. Only
+/// in a squeezed system, which is below its rods, can a tie that stops
+/// before grace notes have its anchor left of the head it comes from, where
+/// the graces then stand over that head.
+SpPoint _tieStop(SpPoint start, SpPoint stop) =>
+    SpPoint(math.max(stop.x, start.x), stop.y);
+
 /// The ties of one system. A tie leaving it stops at [right] of its staff.
 List<Drawable> placeTies(
   List<Framed<List<TieEnd>>> bars, {
@@ -541,10 +573,11 @@ List<Drawable> placeTies(
     for (final end in of) {
       switch (end) {
         case TieWithin(:final from, :final to):
+          final start = frame.at(from);
           drawables.add(
             _tie(
-              frame.at(from),
-              frame.at(to),
+              start,
+              _tieStop(start, frame.at(to)),
               side: end.side,
               owner: end.owner,
               style: style,
@@ -562,7 +595,7 @@ List<Drawable> placeTies(
                 .where((end) => end.note == to)
                 .firstOrNull;
             if (arriving != null) {
-              stop = nextFrame.at(arriving.to);
+              stop = _tieStop(start, nextFrame.at(arriving.to));
             }
           }
           drawables.add(
@@ -600,11 +633,12 @@ List<Drawable> placeTies(
 
 /// The tie of a grace note from its head [from] to the head [to] of the
 /// same tone, or a let-ring tie when [to] is null. Both boxes are in one
-/// space. It curves below, since grace stems are up, at the style's grace
-/// scale.
+/// space. It curves to [side], the one away from the grace stems, at the
+/// style's grace scale.
 CurveDraw graceTie(
   Box from,
   Box? to, {
+  required Side side,
   required Owner owner,
   required EngravingStyle style,
 }) {
@@ -616,12 +650,300 @@ CurveDraw graceTie(
   return _tie(
     start,
     stop,
-    side: Side.below,
+    side: side,
     owner: owner,
     style: style,
     scale: scale,
   );
 }
+
+/// The slur from the first grace chord of a principal to the principal,
+/// on [side], the one away from the grace stems, drawn as LilyPond engraves
+/// an acciaccatura's: a short, shallow arc from under the first grace that
+/// ends against the principal's head and never runs under it.
+///
+/// What follows describes a slur below, where [from] and [to] are lowest
+/// heads. A slur above is its mirror image: [from] and [to] are highest
+/// heads, and every "under" and "lower" reads "over" and "higher".
+///
+/// It starts [_graceSlurDrop] spaces under [from], the first grace's lowest
+/// head, a little right of its middle, and lower where that would put its
+/// start within [_graceSlurClearance] of a ledger line, one of [ledgers],
+/// which lie under that head, or of [ink]: then it starts that far under the
+/// line. It ends
+/// [_graceSlurEndGap] left of [to], the principal's lowest head, or of what
+/// stands at that head's left or under it: a down stem whose left edge is
+/// [stemLeft], or accidentals or ledger lines whose left edge is [before].
+/// It ends a little below the head's middle, or, to a higher principal,
+/// rising no more than the pitch does.
+///
+/// Its arc bulges square to the line between its ends, as LilyPond and
+/// MuseScore bend a slur along its own slant, [_graceSlurArc] of that line's
+/// length high and at most [_graceSlurRise], so a slur between heads far
+/// apart in pitch is a shallow arc along its slant. It stays between its
+/// ends' x, so a steep one cannot bulge past the first grace into the note
+/// before.
+///
+/// Its end goes lower, as LilyPond tries lower ends until a slur clears
+/// what it spans, while it passes closer than [_graceSlurClearance] to one
+/// of three things. The first is the round of one of [heads], the heads of
+/// the graces after the first, an ellipse in its box, which it passes
+/// under. The second is a box of [under], their accidentals, which it
+/// passes under too. The third is a drawable of [ink], the graces' stems,
+/// flags, slashes and beams and the ledger lines through or over their
+/// heads, which it clears on every side. So a slur from a grace below its
+/// principal passes under the grace's flag and does not climb through it.
+/// A grace more than a fourth from its principal stands further left for
+/// that (`planChord`), so the slur still reaches the principal's head. From
+/// a grace more than an octave below it ends under the principal instead.
+/// Beside one of [heads] it stays [_graceSlurBeside] clear.
+///
+/// When [arching], which is when graces stand between the first and the
+/// last, the arc can get deeper instead, by up to [_graceSlurDeepest]. Then
+/// the slur dips under a low grace in the middle of the group and still
+/// ends beside the principal. The deeper arc is taken when its depth costs
+/// less than the drop of the end it saves.
+CurveDraw graceSlur(
+  Box from,
+  Box to, {
+  required Side side,
+  required double? stemLeft,
+  required double? before,
+  required List<Box> heads,
+  required List<Box> under,
+  required List<Drawable> ink,
+  required List<LineDraw> ledgers,
+  required bool arching,
+  required Owner owner,
+  required EngravingStyle style,
+}) {
+  // A slur above is planned below in the mirror image and turned back
+  // over.
+  final above = side == Side.above;
+  SpPoint turned(SpPoint at) => above ? SpPoint(at.x, -at.y) : at;
+  Box box(Box of) => above ? Box(of.left, -of.bottom, of.right, -of.top) : of;
+  final below = _graceSlurBelow(
+    box(from),
+    box(to),
+    stemLeft: stemLeft,
+    before: before,
+    heads: heads.map(box).toList(),
+    under: under.map(box).toList(),
+    ink: ink,
+    ledgers: ledgers,
+    turned: turned,
+    arching: arching,
+    owner: owner,
+    style: style,
+  );
+  return CurveDraw(
+    start: turned(below.start),
+    control1: turned(below.control1),
+    control2: turned(below.control2),
+    end: turned(below.end),
+    endThickness: below.endThickness,
+    midThickness: below.midThickness,
+    ink: below.ink,
+    owner: below.owner,
+  );
+}
+
+/// The grace slur below [from] and [to] (see [graceSlur]). [ink] and
+/// [ledgers] are read through [turned], which mirrors a point when the slur
+/// drawn is the mirror image of this one.
+CurveDraw _graceSlurBelow(
+  Box from,
+  Box to, {
+  required double? stemLeft,
+  required double? before,
+  required List<Box> heads,
+  required List<Box> under,
+  required List<Drawable> ink,
+  required List<LineDraw> ledgers,
+  required SpPoint Function(SpPoint) turned,
+  required bool arching,
+  required Owner owner,
+  required EngravingStyle style,
+}) {
+  final scale = style.graceScale;
+  final defaults = style.font.defaults;
+  final endThickness = defaults.slurEndpointThickness * scale;
+  final midThickness = defaults.slurMidpointThickness * scale;
+  final startX = from.left + from.width * _graceSlurStartAcross;
+  var startY = from.bottom + _graceSlurDrop;
+  final nearestFirst = [
+    for (final ledger in [
+      ...ledgers,
+      for (final drawable in ink)
+        if (drawable is LineDraw && drawable.ink == InkRole.ledgerLine)
+          drawable,
+    ])
+      (line: ledger, y: turned(ledger.from).y),
+  ]..sort((a, b) => a.y.compareTo(b.y));
+  for (final (:line, :y) in nearestFirst) {
+    final room = _graceSlurClearance + (line.thickness + endThickness) / 2;
+    if ((y - startY).abs() < room &&
+        startX > line.bounds.left - room &&
+        startX < line.bounds.right + room) {
+      startY = y + room;
+    }
+  }
+  final start = SpPoint(startX, startY);
+  final endX =
+      [to.left, ?stemLeft, ?before].reduce(math.min) - _graceSlurEndGap;
+  CurveDraw curve(double endY, double deeper) {
+    final end = SpPoint(endX, endY);
+    final dx = end.x - start.x;
+    final dy = end.y - start.y;
+    final length = math.sqrt(dx * dx + dy * dy);
+    final height = math.min(_graceSlurArc * length, _graceSlurRise) + deeper;
+    // Square to the line, toward larger y while the slur runs right. A
+    // cubic's middle moves three quarters of its control points' move.
+    final pull = height / 0.75 / length;
+    // Kept between the ends, the curve never reaches past the first grace
+    // into the note before it, nor under the principal past its end.
+    double between(double x) => x.clamp(start.x, end.x);
+    return CurveDraw(
+      start: start,
+      control1: SpPoint(
+        between(start.x + dx / 4 - dy * pull),
+        start.y + dy / 4 + dx * pull,
+      ),
+      control2: SpPoint(
+        between(start.x + 3 * dx / 4 - dy * pull),
+        start.y + 3 * dy / 4 + dx * pull,
+      ),
+      end: end,
+      endThickness: endThickness,
+      midThickness: midThickness,
+      ink: InkRole.slur,
+      owner: owner,
+    );
+  }
+
+  final inner = (endThickness + midThickness) / 2;
+  // Whether some point of [shape] comes closer than the clearance to the
+  // round of one of [heads], an ellipse in its box, beside it or under it,
+  // or passes over it, or does so to a box of [under], or comes that close
+  // to a drawable of [ink].
+  bool meets(CurveDraw shape) {
+    for (var i = 1; i < _graceSlurPoints; i++) {
+      final point = shape.pointAt(i / _graceSlurPoints);
+      for (final (box, oval) in [
+        for (final box in heads) (box, true),
+        for (final box in under) (box, false),
+      ]) {
+        if (oval) {
+          final room = _graceSlurBeside + inner;
+          final nx =
+              (2 * point.x - box.left - box.right) / (box.width + 2 * room);
+          final ny =
+              (2 * point.y - box.top - box.bottom) / (box.height + 2 * room);
+          if (nx * nx + ny * ny < 1) {
+            return true;
+          }
+        }
+        if (point.x < box.left || point.x > box.right) {
+          continue;
+        }
+        final across = (2 * point.x - box.left - box.right) / box.width;
+        final bottom = oval
+            ? _middle(box) + box.height / 2 * math.sqrt(1 - across * across)
+            : box.bottom;
+        if (point.y < bottom + _graceSlurClearance + inner) {
+          return true;
+        }
+      }
+      for (final drawable in ink) {
+        if (drawable.distanceTo(turned(point)) < _graceSlurClearance + inner) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // To a higher principal it rises no more than the pitch does.
+  final endY = math.max(
+    _middle(to) + to.height * _graceSlurEndDepth,
+    start.y + math.min(0, _middle(to) - _middle(from)),
+  );
+  // What an arc [deeper] than usual costs with its end as few steps lower
+  // as clears everything, or null when that is [under] or more.
+  ({double deeper, int steps, double cost})? fit(double deeper, double under) {
+    for (var steps = 0; steps <= _graceSlurSteps; steps++) {
+      final cost = steps * _graceSlurStep + deeper * _graceSlurDeepCost;
+      if (cost >= under) {
+        return null;
+      }
+      if (steps == _graceSlurSteps ||
+          !meets(curve(endY + steps * _graceSlurStep, deeper))) {
+        return (deeper: deeper, steps: steps, cost: cost);
+      }
+    }
+    return null;
+  }
+
+  var best = fit(0, double.infinity)!;
+  if (arching && best.cost > _graceSlurDeepGain) {
+    final shallow = best;
+    best = (deeper: 0, steps: best.steps, cost: best.cost - _graceSlurDeepGain);
+    for (var i = 1; i * _graceSlurDeepen <= _graceSlurDeepest; i++) {
+      best = fit(i * _graceSlurDeepen, best.cost) ?? best;
+    }
+    if (best.deeper == 0) {
+      best = shallow;
+    }
+  }
+  return curve(endY + best.steps * _graceSlurStep, best.deeper);
+}
+
+/// How much deeper a grace slur's arc gets at a time to pass under the
+/// graces between its first and its last, and at most how much. A space of
+/// depth costs [_graceSlurDeepCost] of what a space lower at the end costs,
+/// and the cheapest arc is taken when it saves more than
+/// [_graceSlurDeepGain] against the usual arc.
+const double _graceSlurDeepen = 0.25;
+const double _graceSlurDeepest = 2.5;
+const double _graceSlurDeepCost = 0.5;
+const double _graceSlurDeepGain = 0.5;
+
+/// How far below a grace head a grace slur starts. LilyPond starts one
+/// about half a space below.
+const double _graceSlurDrop = 0.4;
+
+/// Where across the first grace head a grace slur starts, from its left.
+const double _graceSlurStartAcross = 0.6;
+
+/// How far left of the principal's head, or of its down stem, accidentals
+/// or ledger lines, a grace slur ends.
+const double _graceSlurEndGap = 0.2;
+
+/// How far below the middle of the principal's head a grace slur ends,
+/// against the head's height.
+const double _graceSlurEndDepth = 0.3;
+
+/// A grace slur's arc height against its length, and its most.
+const double _graceSlurArc = 0.15;
+const double _graceSlurRise = 0.35;
+
+/// How many points along a grace slur are tested against what it passes
+/// under.
+const int _graceSlurPoints = 32;
+
+/// How far a grace slur's end is lowered at a time to pass under the graces
+/// between, and at most how many times.
+const double _graceSlurStep = 0.1;
+const int _graceSlurSteps = 80;
+
+/// Clear space between a grace slur's ink and the heads it passes under,
+/// the stems, flags, slashes and beams it passes, and a ledger line it
+/// starts under.
+const double _graceSlurClearance = 0.2;
+
+/// Clear space between a grace slur's ink and a head it passes beside,
+/// where it climbs to its end.
+const double _graceSlurBeside = 0.1;
 
 double _middle(Box box) => (box.top + box.bottom) / 2;
 

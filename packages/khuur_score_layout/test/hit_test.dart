@@ -287,6 +287,25 @@ void main() {
       expect(hit.at, ScorePoint(barId(0), Moment.zero));
     });
 
+    test('a tap on the beam or the slur of grace notes gives the '
+        "principal's EventRef", () {
+      final layout = barSheet([
+        chordOf(1, 'E4', graces: [graceOf(5, 'G4'), graceOf(6, 'F4')]),
+        chordOf(2, 'E4'),
+        chordOf(3, 'E4', value: half),
+      ]);
+      final system = layout.systemAt(0);
+      final beam = system.drawables.whereType<PolygonDraw>().single;
+      final slur = system.drawables.whereType<CurveDraw>().single;
+
+      expect(beam.ink, InkRole.beam);
+      expect(slur.ink, InkRole.slur);
+      for (final point in [centreOf(beam.bounds), slur.pointAt(0.5)]) {
+        final hit = layout.hitTest(sheetPoint(layout, 0, point));
+        expect(hit!.target, ElementOwner(eventRef(1)), reason: '$point');
+      }
+    });
+
     test('a tap on a head drawn beside its stem, or on a grace head, gives '
         'its chord\'s onset on the finest grid', () {
       final layout = barSheet([

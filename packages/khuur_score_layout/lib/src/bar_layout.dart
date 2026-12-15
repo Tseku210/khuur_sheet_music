@@ -300,6 +300,9 @@ BarLayout layoutBar(
     for (final (:slice, :right) in letRingReach(staffView, chords)) {
       reach[slice] = widest(reach[slice], (left: 0, right: right));
     }
+    for (final (:slice, :left) in gracedTieReach(staffView, chords)) {
+      reach[slice] = widest(reach[slice], (left: left, right: 0));
+    }
   }
   final lyrics = lyricsOf(view, chords, style, text);
   for (final syllable in lyrics.syllables) {
