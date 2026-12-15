@@ -1453,6 +1453,33 @@ void main() {
       expect(score.spanners.single.voice, VoiceSlot.two);
     });
 
+    test('pairs each of two slur stops written before their starts with its '
+        'own start', () {
+      const start = '<notations><slur type="start"/></notations>';
+      const stop = '<notations><slur type="stop"/></notations>';
+      // Two slurs of voice two, each ending in a gap of it on the note of
+      // voice one that sounds there. Voice one is written first, so both
+      // stops come before both starts.
+      final score = imported(
+        flute([
+          [
+            opening(),
+            note('C5', 4, 'quarter', '<voice>1</voice>'),
+            note('D5', 4, 'quarter', '<voice>1</voice>$stop'),
+            note('E5', 4, 'quarter', '<voice>1</voice>'),
+            note('F5', 4, 'quarter', '<voice>1</voice>$stop'),
+            backup(16),
+            note('E4', 4, 'quarter', '<voice>2</voice>$start'),
+            forward(4, '<voice>2</voice>'),
+            note('G4', 4, 'quarter', '<voice>2</voice>$start'),
+            forward(4, '<voice>2</voice>'),
+          ],
+        ]),
+      );
+
+      expect(spannersOf(score), ['slur 0@0-0@1/4', 'slur 0@1/2-0@3/4']);
+    });
+
     test('drops a slur that stops on a note of voice one that starts before '
         'the note it starts on', () {
       const start = '<notations><slur type="start"/></notations>';

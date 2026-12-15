@@ -42,7 +42,9 @@ final class _Pair {
 /// voice one first, so a slur that starts in another voice and ends in a
 /// gap of it, on the event of voice one that sounds there, has its stop
 /// written first. A stop with nothing open is kept for a start in its bar
-/// that its event sounds past.
+/// that its event sounds past. Several such stops wait in the order they are
+/// written, and a start takes the first it sounds past, as a voice writes
+/// the stops of its slurs in time order.
 ///
 /// [unclosed] takes each start that no stop closes.
 List<_Pair> _pairs(PartRecord part, {void Function(LineMark)? unclosed}) {
@@ -50,7 +52,16 @@ List<_Pair> _pairs(PartRecord part, {void Function(LineMark)? unclosed}) {
   for (final MapEntry(key: (_, name), value: marks) in part.marks.entries) {
     final number = int.tryParse(name) ?? 1;
     ({LineMark mark, SpannerKind kind})? open;
-    LineMark? early;
+    final early = <LineMark>[];
+    // A stop pairs only with a start in its bar, and the marks come bar by
+    // bar, so the stops that wait are those of the bar being read.
+    void keepBarOf(LineMark mark) {
+      if (early.firstOrNull case final first?
+          when first.anchor.bar != mark.anchor.bar) {
+        early.clear();
+      }
+    }
+
     void drop() {
       if (open case (:final mark, kind: _)) {
         unclosed?.call(mark);
@@ -64,12 +75,16 @@ List<_Pair> _pairs(PartRecord part, {void Function(LineMark)? unclosed}) {
           pairs.add(_Pair(kind, number, start, mark));
           open = null;
         } else {
-          early = mark;
+          keepBarOf(mark);
+          early.add(mark);
         }
       } else if (mark.kind case final kind?) {
-        if (early != null && _soundsPast(early.anchor, mark.anchor)) {
-          pairs.add(_Pair(kind, number, mark, early));
-          early = null;
+        keepBarOf(mark);
+        final stop = early.indexWhere(
+          (stop) => _soundsPast(stop.anchor, mark.anchor),
+        );
+        if (stop >= 0) {
+          pairs.add(_Pair(kind, number, mark, early.removeAt(stop)));
         } else {
           drop();
           open = (mark: mark, kind: kind);
