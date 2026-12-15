@@ -235,12 +235,18 @@ StemSide stemSideFor(
   if (staff.voices.length >= 2) {
     return slot.stemsUp ? StemSide.up : StemSide.down;
   }
+  return _sideOfSteps(stepSum(chord, staff, at), chord.notes.length);
+}
+
+/// The staff steps of [chord]'s notes added up, under the clef in effect
+/// [at] its onset.
+int stepSum(ChordEvent chord, StaffView staff, Moment at) {
   final clef = staff.source.clefAt(at);
   var steps = 0;
   for (final note in chord.notes) {
     steps += clef.staffStepOf(staff.writtenPitches[note.id]!);
   }
-  return _sideOfSteps(steps, chord.notes.length);
+  return steps;
 }
 
 /// The stem side of [heads] heads whose steps add up to [steps]. Up when

@@ -115,7 +115,8 @@ Map<EventId, StemSide> beamStemSides(VoiceView voice, StaffView staff) {
       if (side == StemSide.up) {
         up++;
       }
-      final distance = _distanceFromMiddle(chord, staff, timed.onset);
+      final distance =
+          (stepSum(chord, staff, timed.onset) / chord.notes.length - 4).abs();
       if (distance > farthest) {
         farthest = distance;
         tieBreak = side;
@@ -132,15 +133,6 @@ Map<EventId, StemSide> beamStemSides(VoiceView voice, StaffView staff) {
     }
   }
   return sides;
-}
-
-double _distanceFromMiddle(ChordEvent chord, StaffView staff, Moment at) {
-  final clef = staff.source.clefAt(at);
-  var steps = 0;
-  for (final note in chord.notes) {
-    steps += clef.staffStepOf(staff.writtenPitches[note.id]!);
-  }
-  return (steps / chord.notes.length - 4).abs();
 }
 
 /// Clear space between a beam's inner edge and the grace notes under it,
