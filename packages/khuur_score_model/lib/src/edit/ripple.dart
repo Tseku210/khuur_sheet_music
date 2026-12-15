@@ -49,7 +49,7 @@ List<StaffId> _rippledStaves(Score score, StaffId staff, Ripple ripple) =>
     };
 
 /// Enters [event] at [at], pushing the later music that [ripple] moves by
-/// the time the rests at [at] cannot give it.
+/// the time the rests at [at] cannot give it. [Ripple.none] pushes nothing.
 _Result _enterRippled(
   Score score,
   VoicePoint at,
@@ -60,6 +60,9 @@ _Result _enterRippled(
   required bool appendBar,
   required EditSession session,
 }) {
+  if (ripple == Ripple.none) {
+    return _enter(score, at, event, ids, overfill, appendBar: appendBar);
+  }
   if (!score.contains(at.at.measure) ||
       !score.staves.any((staff) => staff.id == at.staff)) {
     throw _Refuse(StaleReference(at));
