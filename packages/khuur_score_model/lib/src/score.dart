@@ -325,10 +325,7 @@ final class Score {
   /// score.
   Iterable<TimedEvent> laneOf(StaffId staff, VoiceSlot voice) sync* {
     for (var bar = 0; bar < measures.length; bar++) {
-      final column = measures[bar];
-      if (column.staff(staff).voice(voice) case final lane?) {
-        yield* timedEvents(lane, measure: column.id, staff: staff);
-      }
+      yield* _barLane(bar, staff, voice);
     }
   }
 
@@ -340,13 +337,14 @@ final class Score {
   TimedEvent? eventBefore(TimedEvent timed) {
     final bar = indexOf(timed.ref.measure);
     TimedEvent? earlier;
-    for (final event in _voiceEvents(bar, timed)) {
+    for (final event in _barLane(bar, timed.ref.staff, timed.voice)) {
       if (event.ref == timed.ref) {
         break;
       }
       earlier = event;
     }
-    return earlier ?? _voiceEvents(bar - 1, timed).lastOrNull;
+    return earlier ??
+        _barLane(bar - 1, timed.ref.staff, timed.voice).lastOrNull;
   }
 
   /// The event after [timed] in its staff and voice, skipping gaps. It is
@@ -356,23 +354,26 @@ final class Score {
   /// those two bars.
   TimedEvent? eventAfter(TimedEvent timed) {
     final bar = indexOf(timed.ref.measure);
-    final later = _voiceEvents(
+    final later = _barLane(
       bar,
-      timed,
+      timed.ref.staff,
+      timed.voice,
     ).skipWhile((event) => event.ref != timed.ref).skip(1);
-    return later.firstOrNull ?? _voiceEvents(bar + 1, timed).firstOrNull;
+    return later.firstOrNull ??
+        _barLane(bar + 1, timed.ref.staff, timed.voice).firstOrNull;
   }
 
-  /// The events of the voice and staff of [like] in the bar at index [bar],
-  /// or nothing where this score has no such bar or the bar no such voice.
-  Iterable<TimedEvent> _voiceEvents(int bar, TimedEvent like) sync* {
+  /// The events of [voice] on [staff] in the bar at index [bar], or none
+  /// where this score has no such bar or the bar no such voice.
+  Iterable<TimedEvent> _barLane(int bar, StaffId staff, VoiceSlot voice) {
     if (bar < 0 || bar >= measures.length) {
-      return;
+      return const [];
     }
     final column = measures[bar];
-    if (column.staff(like.ref.staff).voice(like.voice) case final lane?) {
-      yield* timedEvents(lane, measure: column.id, staff: like.ref.staff);
-    }
+    final lane = column.staff(staff).voice(voice);
+    return lane == null
+        ? const []
+        : timedEvents(lane, measure: column.id, staff: staff);
   }
 
   /// Orders two points in time: negative when [a] comes before [b], zero
@@ -396,17 +397,10 @@ final class Score {
     ScorePoint to,
   ) sync* {
     for (var bar = indexOf(from.measure); bar <= indexOf(to.measure); bar++) {
-      final column = measures[bar];
-      if (column.staff(staff).voice(voice) case final lane?) {
-        for (final timed in timedEvents(
-          lane,
-          measure: column.id,
-          staff: staff,
-        )) {
-          final start = ScorePoint(column.id, timed.onset);
-          if (compare(from, start) <= 0 && compare(start, to) < 0) {
-            yield timed;
-          }
+      for (final timed in _barLane(bar, staff, voice)) {
+        final start = ScorePoint(timed.ref.measure, timed.onset);
+        if (compare(from, start) <= 0 && compare(start, to) < 0) {
+          yield timed;
         }
       }
     }
