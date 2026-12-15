@@ -1594,6 +1594,24 @@ List<Drawable> _placeRun(
   }
   limit += top;
 
+  (List<GlyphDraw>, double) lead(double baseline, InkRole ink) {
+    final glyphs = piece.startsHere
+        ? _startGlyphs(kind)
+        : _restatedGlyphs(kind);
+    if (glyphs.isEmpty) {
+      return (const <GlyphDraw>[], startX);
+    }
+    final (row, edge) = _glyphRow(
+      glyphs,
+      x: startX,
+      baseline: baseline,
+      font: font,
+      ink: ink,
+      owner: owner,
+    );
+    return (row, edge + _startGap);
+  }
+
   switch (kind) {
     case Slur(:final dashed):
       return [
@@ -1648,16 +1666,8 @@ List<Drawable> _placeRun(
     case OctaveLine():
       final room = _roomOf(kind, style, null)!;
       final baseline = _baselineOf(room, side, limit);
-      final (glyphs, edge) = _glyphRow(
-        piece.startsHere ? _startGlyphs(kind) : _restatedGlyphs(kind),
-        x: startX,
-        baseline: baseline,
-        font: font,
-        ink: InkRole.octaveLine,
-        owner: owner,
-      );
+      final (glyphs, lineStart) = lead(baseline, InkRole.octaveLine);
       final lineY = baseline + (room.top + room.bottom) / 2;
-      final lineStart = edge + _startGap;
       return [
         ...glyphs,
         if (lineStart < endX)
@@ -1684,20 +1694,7 @@ List<Drawable> _placeRun(
     case PedalLine():
       final room = _roomOf(kind, style, null)!;
       final baseline = _baselineOf(room, side, limit);
-      var lineStart = startX;
-      final glyphs = <GlyphDraw>[];
-      if (piece.startsHere) {
-        final (row, edge) = _glyphRow(
-          _startGlyphs(kind),
-          x: startX,
-          baseline: baseline,
-          font: font,
-          ink: InkRole.pedal,
-          owner: owner,
-        );
-        glyphs.addAll(row);
-        lineStart = edge + _startGap;
-      }
+      final (glyphs, lineStart) = lead(baseline, InkRole.pedal);
       return [
         ...glyphs,
         if (lineStart < endX)
@@ -1720,22 +1717,9 @@ List<Drawable> _placeRun(
     case TrillLine():
       final room = _roomOf(kind, style, null)!;
       final baseline = _baselineOf(room, side, limit);
-      var runStart = startX;
-      final glyphs = <GlyphDraw>[];
-      if (piece.startsHere) {
-        final (row, edge) = _glyphRow(
-          _startGlyphs(kind),
-          x: startX,
-          baseline: baseline,
-          font: font,
-          ink: InkRole.ornament,
-          owner: owner,
-        );
-        glyphs.addAll(row);
-        runStart = edge + _startGap;
-      }
+      final (glyphs, afterSign) = lead(baseline, InkRole.ornament);
       final wiggle = font[Glyph.wiggleTrill];
-      runStart = math.max(runStart, left - wiggle.box.left);
+      final runStart = math.max(afterSign, left - wiggle.box.left);
       final count =
           ((endX - runStart - wiggle.box.right) / wiggle.advance).floor() + 1;
       return [
