@@ -1127,26 +1127,20 @@ List<_Wide> _systemMarks(
       add(_Row(font, ink: InkRole.navigation)..glyph(sign), _Hold.start);
     }
   }
-  for (final mark in column.navigation) {
-    final label = switch (mark) {
-      ToCoda() => mark.label,
-      Fine() => mark.label,
-      Jump() => mark.label,
-      Segno() || Coda() => null,
-    };
-    if (label != null) {
-      add(
-        _Row(font, ink: InkRole.navigation)
-          ..text(label, style.specOf(TextRole.navigation), text),
-        _Hold.end,
-        slice: times.length - 1,
-      );
-    }
-  }
-  if (plays != null) {
+  final labels = [
+    for (final mark in column.navigation)
+      ?switch (mark) {
+        ToCoda(:final label) ||
+        Fine(:final label) ||
+        Jump(:final label) => label,
+        Segno() || Coda() => null,
+      },
+    ?plays,
+  ];
+  for (final label in labels) {
     add(
       _Row(font, ink: InkRole.navigation)
-        ..text(plays, style.specOf(TextRole.navigation), text),
+        ..text(label, style.specOf(TextRole.navigation), text),
       _Hold.end,
       slice: times.length - 1,
     );
