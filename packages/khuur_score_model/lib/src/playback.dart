@@ -121,7 +121,7 @@ final class PlaybackCompiler {
       return null;
     }
     final end = onset + duration;
-    _Chord? graced(Iterable<_Chord> chords, Moment at) {
+    (int, _Chord)? graced(int window, Iterable<_Chord> chords, Moment at) {
       final next = chords
           .where(
             (c) =>
@@ -131,27 +131,22 @@ final class PlaybackCompiler {
           )
           .firstOrNull;
       final graces = next?.event.graces ?? const Seq<GraceChord>.empty();
-      final leans =
-          graces.length == 1 && graces.single.kind == GraceKind.appoggiatura;
-      return graces.isEmpty || leans ? null : next;
+      return next == null || graces.isEmpty || _leans(graces)
+          ? null
+          : (window, next);
     }
 
     if (end != Moment.zero + measures[windows[k].index].length) {
-      return switch (graced(heard, end)) {
-        final next? => (k, next),
-        null => null,
-      };
+      return graced(k, heard, end);
     }
     if (k + 1 == windows.length || windows[k + 1].from != Moment.zero) {
       return null;
     }
-    return switch (graced(
+    return graced(
+      k + 1,
       _played(measures, signs, windows[k + 1].index).chords,
       Moment.zero,
-    )) {
-      final next? => (k + 1, next),
-      null => null,
-    };
+    );
   }
 
   /// Compiles [score] into a script, playing what [options] asks.
