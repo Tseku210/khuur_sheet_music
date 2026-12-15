@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart' hide Interval;
 /// and its voice in `voice`. Delete takes the selected slurs and hairpins
 /// too.
 final class Picked {
-  Picked._(this._score, this.selection, this.events);
+  Picked._(this.score, this.selection, this.events);
 
   factory Picked.of(Score score, Selection selection) {
     final staves = [for (final staff in score.staves) staff.id];
@@ -35,7 +35,8 @@ final class Picked {
     );
   }
 
-  final Score _score;
+  /// The score the selection is in.
+  final Score score;
   final Selection selection;
   final List<TimedEvent> events;
 
@@ -62,20 +63,12 @@ final class Picked {
     _ => const [],
   };
 
-  /// The event before [timed] in its voice, in the bar before when [timed]
-  /// opens its bar. Null at the start of the score.
-  TimedEvent? before(TimedEvent timed) => _score.eventBefore(timed);
-
-  /// The event after [timed] in its voice, in the next bar when [timed]
-  /// closes its bar. Null at the end of the score.
-  TimedEvent? after(TimedEvent timed) => _score.eventAfter(timed);
-
   /// The chord after [timed] in its voice and its bar, past any rest.
   TimedEvent? chordAfter(TimedEvent timed) {
     for (
-      var next = _score.eventAfter(timed);
+      var next = score.eventAfter(timed);
       next != null && next.ref.measure == timed.ref.measure;
-      next = _score.eventAfter(next)
+      next = score.eventAfter(next)
     ) {
       if (next.event is ChordEvent) {
         return next;
@@ -93,14 +86,14 @@ final class Picked {
       (Slur(dashed: final a), Slur(dashed: final b)) => a == b,
       _ => other == kind,
     };
-    return _score.spanners
+    return score.spanners
         .where(
           (line) =>
               like(line.kind) &&
               line.staff == first.ref.staff &&
               (!kind.joinsNotes || line.voice == first.voice) &&
-              line.first == _startOf(first) &&
-              line.last == _startOf(last),
+              line.first == startOf(first) &&
+              line.last == startOf(last),
         )
         .firstOrNull;
   }
@@ -159,8 +152,11 @@ List<SelectionAction> selectionActions(
         : [_delete(picked, clears: true), _deselect];
   }
   final (first, last) = (events.first, events.last);
-  final (before, after) = (picked.before(first), picked.after(last));
-  final (from, to) = (_startOf(first), _startOf(last));
+  final (before, after) = (
+    picked.score.eventBefore(first),
+    picked.score.eventAfter(last),
+  );
+  final (from, to) = (startOf(first), startOf(last));
   final staff = first.ref.staff;
   final several = events.length > 1;
   final chords = [
@@ -209,7 +205,14 @@ List<SelectionAction> selectionActions(
   Press without(TimedEvent dropped) => Reselect(
     ItemSelection(Seq(picked.items.where((item) => item.event != dropped.ref))),
   );
-  Press transpose(Transposition by) => RunEdit(Transpose(picked.selection, by));
+  Press? transpose(Transposition by) =>
+      chords.isEmpty ? null : RunEdit(Transpose(picked.selection, by));
+  Press? setBeams(List<EventRef> refs, BeamMode mode, String label) =>
+      refs.isEmpty
+      ? null
+      : RunEdit(
+          Batch([for (final ref in refs) SetBeam(ref, mode)], label: label),
+        );
   // A second press takes the line away, as a second line over the same
   // notes would only hide under the first.
   Press line(SpannerKind kind, {VoiceSlot? voice}) =>
@@ -251,28 +254,22 @@ List<SelectionAction> selectionActions(
     (
       label: 'Pitch down',
       icon: Icons.arrow_downward,
-      press: chords.isEmpty
-          ? null
-          : transpose(const Transposition.diatonic(-1)),
+      press: transpose(const Transposition.diatonic(-1)),
     ),
     (
       label: 'Pitch up',
       icon: Icons.arrow_upward,
-      press: chords.isEmpty ? null : transpose(const Transposition.diatonic(1)),
+      press: transpose(const Transposition.diatonic(1)),
     ),
     (
       label: 'Octave down',
       icon: Icons.keyboard_double_arrow_down,
-      press: chords.isEmpty
-          ? null
-          : transpose(Transposition.interval(-Interval.octave)),
+      press: transpose(Transposition.interval(-Interval.octave)),
     ),
     (
       label: 'Octave up',
       icon: Icons.keyboard_double_arrow_up,
-      press: chords.isEmpty
-          ? null
-          : transpose(const Transposition.interval(Interval.octave)),
+      press: transpose(const Transposition.interval(Interval.octave)),
     ),
     (label: 'Tie', icon: Icons.link, press: tie == null ? null : RunEdit(tie)),
     (
@@ -298,24 +295,12 @@ List<SelectionAction> selectionActions(
     (
       label: 'Unbeam',
       icon: Icons.call_split,
-      press: flagged.isEmpty
-          ? null
-          : RunEdit(
-              Batch([
-                for (final chord in flagged) SetBeam(chord, BeamMode.none),
-              ], label: 'Unbeam'),
-            ),
+      press: setBeams(flagged, BeamMode.none, 'Unbeam'),
     ),
     (
       label: 'Auto beam',
       icon: Icons.auto_mode,
-      press: unlikeMeter.isEmpty
-          ? null
-          : RunEdit(
-              Batch([
-                for (final chord in unlikeMeter) SetBeam(chord, BeamMode.auto),
-              ], label: 'Auto beam'),
-            ),
+      press: setBeams(unlikeMeter, BeamMode.auto, 'Auto beam'),
     ),
     (
       label: 'Crescendo',
@@ -361,7 +346,8 @@ const SelectionAction _deselect = (
   press: Reselect(Selection.none()),
 );
 
-ScorePoint _startOf(TimedEvent timed) =>
+/// Where [timed] starts in the score.
+ScorePoint startOf(TimedEvent timed) =>
     ScorePoint(timed.ref.measure, timed.onset);
 
 /// Ties each picked head onward where the next event of its voice has the
@@ -375,7 +361,7 @@ Edit? _tie(Picked picked) {
         (
           ref: NoteRef(timed.ref, note.id),
           tied: note.tie,
-          repeats: switch (picked.after(timed)?.event) {
+          repeats: switch (picked.score.eventAfter(timed)?.event) {
             ChordEvent(:final notes) => notes.any(
               (next) => next.tone == note.tone,
             ),

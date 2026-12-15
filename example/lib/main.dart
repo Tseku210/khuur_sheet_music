@@ -253,10 +253,7 @@ class _ScorePageState extends State<ScorePage>
       null => null,
       RangeSelection(:final from) => from,
       final chosen => switch (Picked.of(_session.score, chosen).events) {
-        [TimedEvent(:final ref, :final onset), ...] => ScorePoint(
-          ref.measure,
-          onset,
-        ),
+        [final first, ...] => startOf(first),
         _ => null,
       },
     };
