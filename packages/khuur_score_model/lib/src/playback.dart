@@ -225,9 +225,7 @@ final class PlaybackCompiler {
       );
       timeline.add(bar);
       for (final (setup: _, :swell, :staves) in channels) {
-        if (swell != null) {
-          swell.sample(bar, measures, signs, index, staves, time);
-        }
+        swell?.sample(bar, measures, signs, index, staves, time);
       }
       (int, Moment) tiedOn(Moment end) =>
           end == Moment.zero + column.length ? (k + 1, Moment.zero) : (k, end);
