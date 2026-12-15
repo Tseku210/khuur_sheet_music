@@ -224,10 +224,7 @@ BarHead _beforeBarline(List<BarHead> clefs) {
   if (clefs.isEmpty) {
     return BarHead.none;
   }
-  final width = clefs.fold<double>(
-    0,
-    (width, clef) => math.max(width, clef.width),
-  );
+  final width = clefs.map((clef) => clef.width).fold<double>(0, math.max);
   return BarHead(
     items: [
       for (final clef in clefs)
@@ -246,10 +243,7 @@ BarHead _joined(List<List<BarHead>> groups, {required double repeat}) {
   final items = <HeadItem>[];
   var x = 0.0;
   for (final group in groups) {
-    final width = group.fold<double>(
-      0,
-      (width, piece) => math.max(width, piece.width),
-    );
+    final width = group.map((piece) => piece.width).fold<double>(0, math.max);
     if (width == 0) {
       continue;
     }
@@ -484,10 +478,9 @@ BarHead meterItems(
   ];
   double widthOf(List<Glyph> glyphs) =>
       glyphs.fold(0, (width, glyph) => width + style.font[glyph].advance);
-  final width = rows.fold<double>(
-    0,
-    (width, row) => math.max(width, widthOf(row.glyphs)),
-  );
+  final width = rows
+      .map((row) => widthOf(row.glyphs))
+      .fold<double>(0, math.max);
   final items = <HeadItem>[];
   for (final row in rows) {
     var x = (width - widthOf(row.glyphs)) / 2;
@@ -809,10 +802,7 @@ SystemLead systemLead(Score score, EngravingStyle style, TextMeasurer text) {
   }
   final braceRoom = _braceRoomOf(parts);
   double indentOf(Iterable<TextExtent> names) {
-    final widest = names.fold<double>(
-      0,
-      (widest, name) => math.max(widest, name.width),
-    );
+    final widest = names.map((name) => name.width).fold<double>(0, math.max);
     return (widest > 0 ? widest + _nameGap : 0) + braceRoom;
   }
 
