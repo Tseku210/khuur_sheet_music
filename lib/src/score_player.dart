@@ -472,42 +472,32 @@ Duration Function() _stopwatch() {
 
 /// What the player is doing. [ScorePlayer.status] shows it to the app.
 sealed class _Phase {
-  const _Phase();
+  const _Phase(this.status);
 
-  PlayerStatus get status;
+  final PlayerStatus status;
 }
 
 final class _Idle extends _Phase {
-  const _Idle();
-
-  @override
-  PlayerStatus get status => PlayerStatus.idle;
+  const _Idle() : super(PlayerStatus.idle);
 }
 
 /// One [ScorePlayer.play] call waiting for the SoundFonts and the programs.
 /// The call starts playback, or waits paused, only if this is still the
 /// phase when they are ready, so any phase entered meanwhile withdraws it.
 final class _Loading extends _Phase {
-  @override
-  PlayerStatus get status => PlayerStatus.loading;
+  _Loading() : super(PlayerStatus.loading);
 }
 
 final class _Playing extends _Phase {
-  const _Playing(this.run);
+  const _Playing(this.run) : super(PlayerStatus.playing);
 
   final _Run run;
-
-  @override
-  PlayerStatus get status => PlayerStatus.playing;
 }
 
 final class _Paused extends _Phase {
-  const _Paused(this.run);
+  const _Paused(this.run) : super(PlayerStatus.paused);
 
   final _Run run;
-
-  @override
-  PlayerStatus get status => PlayerStatus.paused;
 }
 
 /// One playback of a script.
