@@ -478,16 +478,16 @@ List<MeasureId> _starts(
   final old = previous?.starts ?? const <MeasureId>[];
   var oldStarts = const <MeasureId>{};
   if (previous != null) {
-    final dirty = _dirty(previous.units, units);
-    if (dirty.isEmpty) {
-      return previous.starts;
-    }
     // Units before the first dirty one are the old units, index for index,
     // because a clean unit has the predecessor it had.
     final oldIndex = {
       for (final (index, unit) in previous.units.indexed)
         unit.first.measure: index,
     };
+    final dirty = _dirty(previous.units, units, oldIndex);
+    if (dirty.isEmpty) {
+      return previous.starts;
+    }
     // A system that backs off before a two-bar repeat read past its end
     // into the pair and the courtesy after it, so the resume starts back
     // past any pair that ends next to the dirt.
@@ -553,7 +553,8 @@ double _courtesyAfter(List<BreakUnit> units, int index) =>
     index + 1 < units.length ? units[index + 1].widths.courtesy : 0;
 
 /// The indices in [fresh] of the units whose part in line breaking
-/// changed, ascending.
+/// changed, ascending. [oldIndex] maps the first bar of each unit of [old]
+/// to its index there.
 ///
 /// A unit is clean when [old] has a unit starting on the same bar with the
 /// same last bar, widths and `breakBefore`, the same unit before it, the
@@ -567,10 +568,11 @@ double _courtesyAfter(List<BreakUnit> units, int index) =>
 ///
 /// Widths are compared by value, so a bar laid out again at the same
 /// widths is clean and the breaks stand.
-List<int> _dirty(List<BreakUnit> old, List<BreakUnit> fresh) {
-  final oldIndex = {
-    for (final (index, unit) in old.indexed) unit.first.measure: index,
-  };
+List<int> _dirty(
+  List<BreakUnit> old,
+  List<BreakUnit> fresh,
+  Map<MeasureId, int> oldIndex,
+) {
   MeasureId? idAt(List<BreakUnit> units, int index) =>
       0 <= index && index < units.length ? units[index].first.measure : null;
   return [
