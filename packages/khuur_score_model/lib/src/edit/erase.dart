@@ -34,14 +34,13 @@ Score _eraseItems(Score score, Seq<ElementRef> items, _Ids ids) {
     for (final timed in targets.values)
       (score.indexOf(timed.ref.measure), timed.ref.staff),
   };
-  final cleared = _clear(
+  return _clear(
     trimmed,
     lanes,
     (_) =>
         (item, _, _) => item is Event && whole.contains(item.id),
     ids,
   );
-  return cleared;
 }
 
 /// The events [items] picks, the ones it picks whole, and [score] without

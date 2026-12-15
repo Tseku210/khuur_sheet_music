@@ -310,10 +310,7 @@ final class _Lane {
       return;
     }
     final untied = _untied(before, clears);
-    write(bar, [
-      for (final item in items(bar))
-        item is Content ? _replaceEvent(item, untied) : item,
-    ]);
+    write(bar, _replacing(untied)(items(bar)));
   }
 }
 

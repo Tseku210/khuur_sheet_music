@@ -954,20 +954,9 @@ _Placed _tail(
   final item = switch (placed.item) {
     Gap() => Gap(span),
     MeasureRest() => MeasureRest(id: ids.event(), span: span),
-    final ChordEvent chord => _piece(
-      chord,
-      chord.value,
-      ids,
-      first: false,
-      tied: false,
-    ),
-    final RestEvent rest => _piece(
-      rest,
-      rest.value,
-      ids,
-      first: false,
-      tied: false,
-    ),
+    final Event event &&
+        (ChordEvent(:final value) || RestEvent(:final value)) =>
+      _piece(event, value, ids, first: false, tied: false),
     Tuplet() => throw StateError('a tuplet is never cut'),
   };
   if ((placed.item, item) case (ChordEvent(:final id), final Event piece)) {
