@@ -440,7 +440,7 @@ List<({int slice, double right})> lineStartReach(
     return null;
   }
   final start = pieceStart(segment);
-  final chord = start.event == null ? null : chords[start.event];
+  final chord = chords[start.event];
   final (:slice, :dx) = _lineStart(start, chord, times);
   return (slice: slice, right: dx + width);
 }
@@ -1160,8 +1160,8 @@ SpannerPiece _piece(
   final s = side == Side.above ? -1.0 : 1.0;
   final start = pieceStart(segment);
   final end = pieceEnd(segment, barLength);
-  final startChord = start.event == null ? null : chords[start.event];
-  final endChord = end.event == null ? null : chords[end.event];
+  final startChord = chords[start.event];
+  final endChord = chords[end.event];
   double free(double x0, double x1) =>
       sky.free(side, math.min(x0, x1), math.max(x0, x1));
   void reserve(double x0, double x1, double clear, double limit) =>
