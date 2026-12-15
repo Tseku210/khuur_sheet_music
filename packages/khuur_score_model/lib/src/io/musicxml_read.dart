@@ -25,23 +25,18 @@ part 'musicxml_read_notes.dart';
 /// model keeps.
 DocumentRecord readDocument(XmlElement root) {
   final ids = Ids();
-  final identification = root.getElement('identification');
-  bool supports(String element) =>
-      identification
-          ?.getElement('encoding')
+  final encoding = root.getElement('identification')?.getElement('encoding');
+  bool supports(Map<String, String> attributes) =>
+      encoding
           ?.findElements('supports')
           .any(
-            (supports) =>
-                supports.getAttribute('element') == element &&
-                supports.getAttribute('type') == 'yes',
+            (supports) => attributes.entries.every(
+              (entry) => supports.getAttribute(entry.key) == entry.value,
+            ),
           ) ??
       false;
   final writtenHere =
-      identification
-          ?.getElement('encoding')
-          ?.findElements('software')
-          .singleOrNull
-          ?.innerText ==
+      encoding?.findElements('software').singleOrNull?.innerText ==
       softwareName;
   final declared = <String?, XmlElement>{};
   for (final scorePart
@@ -55,7 +50,7 @@ DocumentRecord readDocument(XmlElement root) {
   }
   final printed = <NoteId, bool>{};
   final statesBeams =
-      supports('beam') ||
+      supports(const {'element': 'beam', 'type': 'yes'}) ||
       root.descendantElements.any((element) => element.name.local == 'beam');
   final joins = statesBeams ? <EventId, bool>{} : null;
   final readers = <_PartReader>[];
@@ -104,25 +99,16 @@ DocumentRecord readDocument(XmlElement root) {
   }
   final parts = [for (final reader in readers) reader.record()]
     ..forEach(keepSignsOfUnclosedTrills);
-  final declaresLetRing =
-      identification
-          ?.getElement('encoding')
-          ?.findElements('supports')
-          .any(
-            (supports) =>
-                supports.getAttribute('element') == 'tied' &&
-                supports.getAttribute('attribute') == 'type' &&
-                supports.getAttribute('type') == 'yes' &&
-                supports.getAttribute('value') == 'let-ring',
-          ) ??
-      false;
   return DocumentRecord(
     meta: _meta(root),
     parts: parts,
     measures: measures,
     printed: printed,
-    supportsAccidentals: supports('accidental'),
-    writtenBeforeLetRing: writtenHere && !declaresLetRing,
+    supportsAccidentals: supports(const {
+      'element': 'accidental',
+      'type': 'yes',
+    }),
+    writtenBeforeLetRing: writtenHere && !supports(letRingSupport),
     joins: joins,
     ids: ids,
   );

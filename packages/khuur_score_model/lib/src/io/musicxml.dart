@@ -274,12 +274,7 @@ final class _Export {
             _text('software', softwareName),
             _el('supports', const [], {'element': 'accidental', 'type': 'yes'}),
             _el('supports', const [], {'element': 'beam', 'type': 'yes'}),
-            _el('supports', const [], {
-              'element': 'tied',
-              'attribute': 'type',
-              'type': 'yes',
-              'value': 'let-ring',
-            }),
+            _el('supports', const [], letRingSupport),
             for (final attribute in ['new-page', 'new-system'])
               _el('supports', const [], {
                 'element': 'print',
