@@ -443,12 +443,7 @@ final class _Export {
                   _el(
                     'staff-tuning',
                     [
-                      _text('tuning-step', string.step.name.toUpperCase()),
-                      if (string.alter != Alter.natural)
-                        _text(
-                          'tuning-alter',
-                          _number(string.alter.quarterTones / 2),
-                        ),
+                      ..._spelled('tuning-', string.step, string.alter),
                       _text('tuning-octave', '${string.octave}'),
                     ],
                     {'line': '${i + 1}'},
@@ -1176,18 +1171,9 @@ XmlElement _staffDirection(StaffDirection direction, XmlElement? staff) =>
         staff: staff,
       ),
       ChordSymbol(:final root, :final quality, :final bass) => _el('harmony', [
-        _el('root', [
-          _text('root-step', root.step.name.toUpperCase()),
-          if (root.alter != Alter.natural)
-            _text('root-alter', _number(root.alter.quarterTones / 2)),
-        ]),
+        _el('root', _spelled('root-', root.step, root.alter)),
         _text('kind', chordKinds[quality] ?? 'other', {'text': quality}),
-        if (bass != null)
-          _el('bass', [
-            _text('bass-step', bass.step.name.toUpperCase()),
-            if (bass.alter != Alter.natural)
-              _text('bass-alter', _number(bass.alter.quarterTones / 2)),
-          ]),
+        if (bass != null) _el('bass', _spelled('bass-', bass.step, bass.alter)),
         ?staff,
       ]),
     };
@@ -1295,11 +1281,17 @@ XmlElement _transpose(Interval interval) {
 }
 
 XmlElement _pitch(Pitch pitch) => _el('pitch', [
-  _text('step', pitch.step.name.toUpperCase()),
-  if (pitch.alter != Alter.natural)
-    _text('alter', _number(pitch.alter.quarterTones / 2)),
+  ..._spelled('', pitch.step, pitch.alter),
   _text('octave', '${pitch.octave}'),
 ]);
+
+/// The `<[prefix]step>` of [step] and, unless [alter] is natural, the
+/// `<[prefix]alter>` of [alter] in semitones.
+List<XmlElement> _spelled(String prefix, Step step, Alter alter) => [
+  _text('${prefix}step', step.name.toUpperCase()),
+  if (alter != Alter.natural)
+    _text('${prefix}alter', _number(alter.quarterTones / 2)),
+];
 
 List<XmlElement> _type(NoteValue value) => [
   _text('type', typeName(value.base)),
