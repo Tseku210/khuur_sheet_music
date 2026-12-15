@@ -205,7 +205,8 @@ final class EntryHold {
 /// it go notifies no one.
 class SheetController extends ChangeNotifier {
   /// Throws an [ArgumentError] unless [zoom] is positive and finite.
-  SheetController({double zoom = 1}) : _zoom = ValueNotifier(_checked(zoom));
+  SheetController({double zoom = 1})
+    : _zoom = ValueNotifier(_checked(zoom, 'zoom'));
 
   final ValueNotifier<double> _zoom;
 
@@ -218,11 +219,11 @@ class SheetController extends ChangeNotifier {
   /// The view the queries are for.
   _SheetViewState? get _view => _views.lastOrNull;
 
-  static double _checked(double zoom) {
-    if (!(zoom > 0 && zoom.isFinite)) {
-      throw ArgumentError.value(zoom, 'zoom', 'Must be positive and finite');
+  static double _checked(double value, String name) {
+    if (!(value > 0 && value.isFinite)) {
+      throw ArgumentError.value(value, name, 'Must be positive and finite');
     }
-    return zoom;
+    return value;
   }
 
   /// Multiplies `SheetView.staffSpace`. A new zoom breaks lines again at
@@ -233,7 +234,7 @@ class SheetController extends ChangeNotifier {
   /// Throws an [ArgumentError] unless the value is positive and finite.
   double get zoom => _zoom.value;
   set zoom(double value) {
-    if (_checked(value) == _zoom.value) {
+    if (_checked(value, 'zoom') == _zoom.value) {
       return;
     }
     _zoom.value = value;
@@ -362,13 +363,7 @@ class SheetController extends ChangeNotifier {
     if (end == from) {
       throw ArgumentError.value(to, 'to', 'The range holds no system');
     }
-    if (!(pixelRatio > 0 && pixelRatio.isFinite)) {
-      throw ArgumentError.value(
-        pixelRatio,
-        'pixelRatio',
-        'Must be positive and finite',
-      );
-    }
+    _checked(pixelRatio, 'pixelRatio');
     final spacePx = shown.spacePx;
     final width = (layout.width * spacePx * pixelRatio).ceil();
     if (width > maxImageSide) {
