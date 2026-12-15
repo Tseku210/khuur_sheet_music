@@ -234,30 +234,17 @@ BeamPlan planBeam(
         math.max(bottom, s.start),
       ),
   ];
+  BarAnchor anchor(PlacedChord placed, double x, double dy) =>
+      (slice: placed.slice, dx: x - xs[placed.slice], staff: staff, dy: dy);
   return BeamPlan(
     stem: stem,
     events: [for (final placed in chords) placed.plan.timed.ref],
     stems: [
       for (final (i, placed) in chords.indexed)
-        (
-          slice: placed.slice,
-          dx: stems[i].x - xs[placed.slice],
-          staff: staff,
-          dy: stems[i].start,
-        ),
+        anchor(placed, stems[i].x, stems[i].start),
     ],
-    first: (
-      slice: chords.first.slice,
-      dx: x0 - xs[chords.first.slice],
-      staff: staff,
-      dy: yFirst,
-    ),
-    last: (
-      slice: chords.last.slice,
-      dx: x1 - xs[chords.last.slice],
-      staff: staff,
-      dy: yLast,
-    ),
+    first: anchor(chords.first, x0, yFirst),
+    last: anchor(chords.last, x1, yLast),
     joins: group.joins,
     boxes: boxes,
   );
