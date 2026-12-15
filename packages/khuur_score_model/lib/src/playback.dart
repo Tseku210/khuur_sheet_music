@@ -848,12 +848,6 @@ final class PlaybackScript {
       .skip(_partition(_notes.length, (i) => _notes[i].start >= from))
       .takeWhile((note) => note.start < to);
 
-  /// The bar playing at [seconds], or null outside `[0, totalSeconds)`.
-  _Bar? _playing(double seconds) => switch (_playingIndex(seconds)) {
-    final at? => _timeline[at],
-    null => null,
-  };
-
   /// The index in [_timeline] of the bar playing at [seconds], or null
   /// outside `[0, totalSeconds)`.
   int? _playingIndex(double seconds) {
@@ -872,10 +866,11 @@ final class PlaybackScript {
   /// the reader keeps their place through it. The result includes events
   /// on hidden staves, because a hidden part plays.
   List<EventRef> playingAt(double seconds) {
-    final bar = _playing(seconds);
-    if (bar == null) {
+    final at = _playingIndex(seconds);
+    if (at == null) {
       return const [];
     }
+    final bar = _timeline[at];
     final voices = <(StaffId, VoiceSlot)>{};
     return [
       for (final TimedEvent(:onset, :duration, :voice, :ref) in bar.playing)
