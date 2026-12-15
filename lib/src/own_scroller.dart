@@ -1,16 +1,13 @@
 part of 'sheet_view.dart';
 
-/// An animated scroll of the view's own, to the system holding `bar`, or
+/// Where a scroll of the view's own goes: to the system holding `bar`, or
 /// to `staff` of it when the system is taller than the view. It goes to
 /// the top of that when `toTop`, else the shortest way that shows it whole.
-/// `done` completes when the scroll ends.
-typedef _OwnScroll = ({
-  MeasureId bar,
-  StaffId? staff,
-  bool toTop,
-  Duration duration,
-  Completer<void> done,
-});
+typedef _Aim = ({MeasureId bar, StaffId? staff, bool toTop, Duration duration});
+
+/// An animated scroll of the view's own to its `aim`. `done` completes when
+/// the scroll ends.
+typedef _OwnScroll = ({_Aim aim, Completer<void> done});
 
 /// Where what a scroll shows is in the scroll content, which is a system
 /// or the part of one that holds a staff, and how much of the content the
@@ -80,41 +77,26 @@ final class _OwnScroller {
     StaffId? staff,
     required bool toTop,
     Duration duration = const Duration(milliseconds: 250),
-  }) => Future.microtask(
-    () => _mounted()
-        ? _scrollNow(bar, staff: staff, toTop: toTop, duration: duration)
-        : null,
-  );
-
-  Future<void> _scrollNow(
-    MeasureId bar, {
-    required StaffId? staff,
-    required bool toTop,
-    required Duration duration,
   }) {
-    final running = _scrollingTo;
-    if (running != null &&
-        running.bar == bar &&
-        running.staff == staff &&
-        running.toTop == toTop &&
-        running.duration == duration) {
-      // The same scroll, asked for again. Starting it over would take its
-      // animation back to its first frame, and one asked for on every
-      // frame would never get there.
-      _drive(running, hold: true);
-      return running.done.future;
-    }
-    stop();
-    final scroll = (
-      bar: bar,
-      staff: staff,
-      toTop: toTop,
-      duration: duration,
-      done: Completer<void>(),
-    );
-    _scrollingTo = scroll;
-    _drive(scroll, hold: true);
-    return scroll.done.future;
+    final aim = (bar: bar, staff: staff, toTop: toTop, duration: duration);
+    return Future.microtask(() {
+      if (!_mounted()) {
+        return null;
+      }
+      final running = _scrollingTo;
+      if (running != null && running.aim == aim) {
+        // The same scroll, asked for again. Starting it over would take its
+        // animation back to its first frame, and one asked for on every
+        // frame would never get there.
+        _drive(running, hold: true);
+        return running.done.future;
+      }
+      stop();
+      final scroll = (aim: aim, done: Completer<void>());
+      _scrollingTo = scroll;
+      _drive(scroll, hold: true);
+      return scroll.done.future;
+    });
   }
 
   /// Ends the scroll of the view's own, if there is one. Its animation
@@ -193,7 +175,7 @@ final class _OwnScroller {
   /// nowhere to go, because the system is wholly in view and the scroll is
   /// not one to the top.
   double? _targetOf(_OwnScroll scroll, _Place place) {
-    if (!scroll.toTop && _showsAll(place)) {
+    if (!scroll.aim.toTop && _showsAll(place)) {
       return null;
     }
     final position = _scroll.position;
@@ -203,7 +185,7 @@ final class _OwnScroller {
       bottom: bottom,
       viewport: viewport,
       pixels: position.pixels,
-      toTop: scroll.toTop,
+      toTop: scroll.aim.toTop,
     ).clamp(position.minScrollExtent, position.maxScrollExtent);
   }
 
@@ -248,7 +230,7 @@ final class _OwnScroller {
   /// end at once, before the frame the scroll has to look after, and the
   /// jump would take a drag from the user.
   void _drive(_OwnScroll scroll, {bool hold = false, bool anew = false}) {
-    final place = _placeOf(scroll.bar, scroll.staff);
+    final place = _placeOf(scroll.aim.bar, scroll.aim.staff);
     final target = place == null ? null : _targetOf(scroll, place);
     if (!anew && target != null && target == _animating?.target) {
       return;
@@ -281,13 +263,14 @@ final class _OwnScroller {
     }
     final position = _scroll.position;
     final near = target != null && (target - position.pixels).abs() < _slack;
-    if (target == null || near || scroll.duration == Duration.zero) {
+    if (target == null || near || scroll.aim.duration == Duration.zero) {
       if (target != null && !near) {
         position.jumpTo(target);
       }
       if (hold && _frameAhead) {
         afterFrame(() {
-          if (_placeOf(scroll.bar, scroll.staff) == place && !movedSilently) {
+          if (_placeOf(scroll.aim.bar, scroll.aim.staff) == place &&
+              !movedSilently) {
             end();
           } else {
             _drive(scroll);
@@ -300,7 +283,11 @@ final class _OwnScroller {
     }
     _animating = (drive: drive, target: target);
     position
-        .animateTo(target, duration: scroll.duration, curve: Curves.easeInOut)
+        .animateTo(
+          target,
+          duration: scroll.aim.duration,
+          curve: Curves.easeInOut,
+        )
         .whenComplete(() {
           // The position runs nothing of the view's now.
           if (_animating?.drive == drive) {
