@@ -15,6 +15,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'bar_space.dart';
 import 'chords.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'style.dart';
@@ -73,13 +74,13 @@ final class BeamPlan {
   bool operator ==(Object other) =>
       other is BeamPlan &&
       other.stem == stem &&
-      _same(other.events, events) &&
-      _same(other.stems, stems) &&
+      sameList(other.events, events) &&
+      sameList(other.stems, stems) &&
       other.first == first &&
       other.last == last &&
       other.joins.length == joins.length &&
-      other.joins.indexed.every((row) => _same(row.$2, joins[row.$1])) &&
-      _same(other.boxes, boxes);
+      other.joins.indexed.every((row) => sameList(row.$2, joins[row.$1])) &&
+      sameList(other.boxes, boxes);
 
   @override
   int get hashCode => Object.hash(
@@ -90,9 +91,6 @@ final class BeamPlan {
     Object.hashAll(boxes),
   );
 }
-
-bool _same<T>(List<T> a, List<T> b) =>
-    a.length == b.length && a.indexed.every((item) => b[item.$1] == item.$2);
 
 /// The stem side of every beamed chord of [voice]. A group takes one side, the
 /// side most of its chords want by `stemSideFor`, and on a tie the side of the

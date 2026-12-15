@@ -12,6 +12,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 
 import 'bar_layout.dart';
 import 'chords.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'lyrics.dart';
 import 'signatures.dart';
@@ -262,10 +263,7 @@ final class SystemKey {
       identical(other.next, next) &&
       other.carry == carry &&
       other.carryOut == carryOut &&
-      other.units.length == units.length &&
-      Iterable<int>.generate(
-        units.length,
-      ).every((i) => other.units[i] == units[i]);
+      sameList(other.units, units);
 
   /// Computed once. A key is hashed several times an update, by the plans
   /// kept from the last break, the delta and the memo of assembled systems.

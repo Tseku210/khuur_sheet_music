@@ -24,6 +24,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'bar_space.dart';
 import 'chords.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'ink.dart';
@@ -1222,8 +1223,7 @@ final class TupletStub {
       other is TupletStub &&
       other.first == first &&
       other.last == last &&
-      other.digits.length == digits.length &&
-      other.digits.indexed.every((digit) => digits[digit.$1] == digit.$2) &&
+      sameList(other.digits, digits) &&
       other.bracket == bracket &&
       other.side == side;
 
@@ -1358,7 +1358,7 @@ List<TupletStub> tupletStubs(
           TupletBracket.shown => true,
           TupletBracket.hidden => false,
           TupletBracket.auto => !voice.beams.any(
-            (group) => _sameEvents(group.events, tuplet.events),
+            (group) => sameList(group.events, tuplet.events),
           ),
         },
         side: side,
@@ -1367,9 +1367,6 @@ List<TupletStub> tupletStubs(
   }
   return stubs;
 }
-
-bool _sameEvents(List<EventId> a, List<EventId> b) =>
-    a.length == b.length && a.indexed.every((id) => b[id.$1] == id.$2);
 
 /// The number centred between the ends, held inside a squeezed bar, and
 /// the bracket as two lines with hooks, `tupletBracketThickness` thick,

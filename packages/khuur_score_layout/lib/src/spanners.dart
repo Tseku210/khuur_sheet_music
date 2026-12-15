@@ -17,6 +17,7 @@ import 'bar_space.dart';
 import 'beams.dart';
 import 'chords.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'ink.dart';
@@ -1052,7 +1053,7 @@ final class SpannerPiece {
       other.clear == clear &&
       other.limit == limit &&
       other.textExtent == textExtent &&
-      _sameGround(other.ground, ground);
+      sameList(other.ground, ground);
 
   @override
   int get hashCode => Object.hash(
@@ -1068,19 +1069,6 @@ final class SpannerPiece {
     textExtent,
     Object.hashAll(ground),
   );
-}
-
-/// Whether [a] and [b] hold the same ground, slice by slice.
-bool _sameGround(List<SlurGround> a, List<SlurGround> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /// The spanner pieces of a bar, one per `SpannerSegment` on a visible

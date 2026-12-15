@@ -8,6 +8,7 @@ import 'bar_space.dart' show Side;
 import 'breaking.dart';
 import 'chords.dart' show loneNote;
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'hit.dart';
 import 'ink.dart';
@@ -826,9 +827,7 @@ final class SheetLayout {
         for (final (index, plan) in breaks.plans.indexed)
           if (!oldKeys.contains(plan.key)) index,
       },
-      rebroke:
-          oldStarts.length != breaks.starts.length ||
-          breaks.starts.indexed.any((start) => oldStarts[start.$1] != start.$2),
+      rebroke: !sameList(oldStarts, breaks.starts),
     );
   }
 }

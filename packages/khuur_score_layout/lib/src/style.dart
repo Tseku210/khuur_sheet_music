@@ -1,3 +1,4 @@
+import 'equality.dart';
 import 'smufl_font.dart';
 import 'text.dart';
 
@@ -138,7 +139,7 @@ final class EngravingStyle {
       other is EngravingStyle &&
       other.font == font &&
       other.spacing == spacing &&
-      _sameText(other.text, text) &&
+      sameMap(other.text, text) &&
       other.graceScale == graceScale &&
       other.staffGap == staffGap &&
       other.lyricGap == lyricGap &&
@@ -175,9 +176,6 @@ final class EngravingStyle {
     chordSymbols,
   );
 }
-
-bool _sameText(Map<TextRole, TextSpec> a, Map<TextRole, TextSpec> b) =>
-    a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
 /// Horizontal spacing, as springs between time slices with rods that keep
 /// glyphs from touching.

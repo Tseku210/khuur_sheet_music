@@ -9,6 +9,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 
 import 'bar_space.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'ink.dart';
@@ -58,10 +59,7 @@ final class BarHead {
 
   @override
   bool operator ==(Object other) =>
-      other is BarHead &&
-      other.width == width &&
-      other.items.length == items.length &&
-      other.items.indexed.every((item) => items[item.$1] == item.$2);
+      other is BarHead && other.width == width && sameList(other.items, items);
 
   @override
   int get hashCode => Object.hash(width, items.length);

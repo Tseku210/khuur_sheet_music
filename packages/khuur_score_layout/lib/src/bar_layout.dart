@@ -8,6 +8,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'bar_space.dart';
 import 'beams.dart';
 import 'chords.dart';
+import 'equality.dart';
 import 'lyrics.dart';
 import 'marks.dart';
 import 'signatures.dart';
@@ -135,16 +136,16 @@ final class BarLayout {
       other.holdsNext == holdsNext &&
       other.widths == widths &&
       other.lead == lead &&
-      _same(other.slices, slices) &&
-      _same(other.staves, staves) &&
-      _same(other.items, items) &&
+      sameList(other.slices, slices) &&
+      sameList(other.staves, staves) &&
+      sameList(other.items, items) &&
       other.markRoom == markRoom &&
       other.heads == heads &&
       other.edges == edges &&
-      _same(other.beams, beams) &&
-      _same(other.tuplets, tuplets) &&
-      _same(other.ties, ties) &&
-      _same(other.spanners, spanners) &&
+      sameList(other.beams, beams) &&
+      sameList(other.tuplets, tuplets) &&
+      sameList(other.ties, ties) &&
+      sameList(other.spanners, spanners) &&
       other.volta == volta &&
       other.lyrics == lyrics;
 
@@ -152,9 +153,6 @@ final class BarLayout {
   int get hashCode =>
       Object.hash(measure, length, breakBefore, restOnly, widths, lead, edges);
 }
-
-bool _same<T>(List<T> a, List<T> b) =>
-    a.length == b.length && a.indexed.every((item) => b[item.$1] == item.$2);
 
 /// One visible staff of a bar, with how far content reaches above its top line
 /// and below its bottom line, in staff spaces.
