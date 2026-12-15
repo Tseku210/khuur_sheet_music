@@ -318,12 +318,17 @@ final class PlaybackCompiler {
         // every note of it is tied from, as one long note trills to its
         // end. So a line that ends on a note trills all of it, however it
         // is split into tied notes.
-        final continued = [
-          for (final note in chord.event.notes)
-            if (trilledTies.remove((staff, voice, note.tone))
-                case (final at, final trilled) when at == (k, onset))
-              trilled,
-        ];
+        // A tie waits in its lane until the note it goes on to. An earlier
+        // note of the lane's tone, as another voice's unison, leaves it.
+        final continued = <bool>[];
+        for (final note in chord.event.notes) {
+          final lane = (staff, voice, note.tone);
+          if (trilledTies[lane] case (final at, final trilled)
+              when at == (k, onset)) {
+            trilledTies.remove(lane);
+            continued.add(trilled);
+          }
+        }
         final trilled =
             switch (trills[staff]?.reachFrom(written)) {
               final end? => written <= end,

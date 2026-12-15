@@ -1232,6 +1232,42 @@ void main() {
       expect([for (final n in notes(compiled(score))) n.$5], [1, 6]);
     });
 
+    test('a trilled tie that lands in another voice trills on, whatever that '
+        'voice plays before it', () {
+      // Voice one trills a tied C4 half note. The tie lands on voice two's
+      // C4 at beat 3, as voice one has nothing there. Voice two plays a
+      // quarter on beat 2 first, an E4 in one score and a C4 in the other.
+      List<int> keysFromBeat3(String beforeIt) {
+        var score = blankScore(parts: const [piano], bars: 1);
+        score = fill(score, 0, [
+          halves(1, 'C4', tie: true),
+          rest(2, NoteValue.half),
+        ]);
+        score = fill(score, 0, [
+          rest(3, NoteValue.quarter),
+          quarters(4, beforeIt),
+          halves(5, 'C4'),
+        ], slot: VoiceSlot.two);
+        score = withLine(
+          score,
+          const TrillLine(),
+          pointAt(score, 0, Moment.zero),
+          pointAt(score, 0, Moment.zero),
+        );
+        final beat3 = compiled(
+          score,
+        ).secondsAt(pointAt(score, 0, at(1, 2)))!;
+        return [
+          for (final (start, key, _) in attacks(compiled(score)))
+            if (start >= ms(beat3)) key,
+        ];
+      }
+
+      // The trill alternates C4 with the D4 above it.
+      expect(keysFromBeat3('E4'), contains(62));
+      expect(keysFromBeat3('C4'), contains(62));
+    });
+
     test('a tie that meets a gap, a rest or another pitch lets go', () {
       var score = sessionWith([
         [
