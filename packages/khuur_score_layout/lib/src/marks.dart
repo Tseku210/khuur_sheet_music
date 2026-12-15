@@ -482,7 +482,7 @@ List<BarItem> _hangEvent(
       ..addAll(_hangArticulations(event, chord, skyline, xs, font))
       ..addAll([
         for (final mark in event._stacked)
-          ..._hangOnChord(mark, skyline, chord, xs, font),
+          ..._hang(mark, skyline, event, xs, font),
       ]);
   }
   final fermata = event._fermata;
@@ -490,18 +490,7 @@ List<BarItem> _hangEvent(
     return items;
   }
   if (event.timed.event is! MeasureRest) {
-    return items..addAll(
-      _hang(
-        fermata,
-        skyline,
-        event.timed,
-        chord,
-        slice: event.slice,
-        staff: event.staff,
-        xs: xs,
-        font: font,
-      ),
-    );
+    return items..addAll(_hang(fermata, skyline, event, xs, font));
   }
   final row = fermata.row;
   final x = -(row.box.left + row.box.right) / 2;
@@ -577,13 +566,13 @@ double _centreOf(TimedEvent timed, PlacedChord? chord, SmuflFont font) {
 List<BarItem> _hang(
   _Hung mark,
   Skyline skyline,
-  TimedEvent timed,
-  PlacedChord? chord, {
-  required int slice,
-  required int staff,
-  required List<double> xs,
-  required SmuflFont font,
-}) {
+  EventMarks event,
+  List<double> xs,
+  SmuflFont font,
+) {
+  final timed = event.timed;
+  final chord = event.chord;
+  final slice = event.slice;
   final row = mark.row;
   final ink = _inkOf(timed, chord, font);
   final x = _centreOf(timed, chord, font) - (row.box.left + row.box.right) / 2;
@@ -596,25 +585,8 @@ List<BarItem> _hang(
     math.max(box.right, xs[slice] + ink.right),
   );
   skyline.add(box.shift(0, dy));
-  return row.items(slice, staff, x, dy);
+  return row.items(slice, event.staff, x, dy);
 }
-
-List<BarItem> _hangOnChord(
-  _Hung mark,
-  Skyline skyline,
-  PlacedChord chord,
-  List<double> xs,
-  SmuflFont font,
-) => _hang(
-  mark,
-  skyline,
-  chord.plan.timed,
-  chord,
-  slice: chord.slice,
-  staff: chord.staff,
-  xs: xs,
-  font: font,
-);
 
 /// Nearest the head first. A fermata is not here. [eventMarkItems] puts it
 /// outside every other mark of its event.
@@ -700,7 +672,7 @@ List<BarItem> _hangArticulations(
         (up ? step >= 1 : step <= 7);
     if (!inStaff) {
       step = null;
-      items.addAll(_hangOnChord(mark, skyline, chord, xs, font));
+      items.addAll(_hang(mark, skyline, event, xs, font));
       continue;
     }
     final box = mark.row.box;
