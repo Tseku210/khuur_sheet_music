@@ -63,9 +63,9 @@ final class PlaybackCompiler {
     final column = measures[index];
     final own = _fragmentOf(column);
     final from = <StaffId, MeasureColumn>{
-      for (final (k, staff) in column.staves.indexed)
-        if (signs.played(index, k) case final bar when bar != index)
-          staff.staff: measures[bar],
+      for (final StaffMeasure(:staff) in column.staves)
+        if (signs.played(index, staff) case final bar when bar != index)
+          staff: measures[bar],
     };
     if (from.isEmpty) {
       return own;
@@ -429,6 +429,9 @@ typedef _Heard = ({ChannelSetup setup, _Swell? swell, List<StaffId> staves});
 final class _Signs {
   _Signs(Score score, this._time)
     : _measures = score.measures,
+      _staffIndex = {
+        for (final (k, staff) in score.staves.indexed) staff.id: k,
+      },
       _played = [
         for (final (k, _) in score.staves.indexed)
           playedBars(score.measures, k),
@@ -436,6 +439,9 @@ final class _Signs {
 
   final Seq<MeasureColumn> _measures;
   final _Timeline _time;
+
+  /// The index of each staff in every bar's staves.
+  final Map<StaffId, int> _staffIndex;
 
   /// [playedBars] by staff index.
   final List<List<int>> _played;
@@ -446,14 +452,13 @@ final class _Signs {
     for (var k = 0; k < _played.length; k++) _runStartsOn(k),
   ];
 
-  /// The bar whose notes the staff at index [k] of bar [bar] plays.
-  int played(int bar, int k) => _played[k][bar];
+  /// The bar whose notes [staff] plays in bar [bar].
+  int played(int bar, StaffId staff) => _played[_staffIndex[staff]!][bar];
 
   /// Where the run of bars under measure-repeat signs on [staff] that ends
   /// with bar [index] starts.
   Moment runFrom(int index, StaffId staff) {
-    final k = _measures[index].staves.indexWhere((s) => s.staff == staff);
-    return Moment.zero + _time.startOf(_runStarts[k][index]);
+    return Moment.zero + _time.startOf(_runStarts[_staffIndex[staff]!][index]);
   }
 
   List<int> _runStartsOn(int k) {
@@ -625,8 +630,7 @@ final class _Swell {
     final own = time.startOf(index);
     final column = measures[index];
     final sources = {
-      for (final staff in staves)
-        signs.played(index, column.staves.indexWhere((s) => s.staff == staff)),
+      for (final staff in staves) signs.played(index, staff),
     };
     if (sources.length != 1 || sources.single == index) {
       _stretch(bar, own, bar.from, bar.to);
