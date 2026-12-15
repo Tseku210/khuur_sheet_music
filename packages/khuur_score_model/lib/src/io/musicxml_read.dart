@@ -80,7 +80,10 @@ DocumentRecord readDocument(XmlElement root) {
     );
   }
   final staffBars =
-      readers.fold(0, (staves, reader) => staves + reader.staves.length) *
+      readers.fold(
+        0,
+        (staves, reader) => staves + reader.record.staves.length,
+      ) *
       readers.first.measures.length;
   if (staffBars > _mostStaffBars) {
     Source(root).refuse(
@@ -94,11 +97,13 @@ DocumentRecord readDocument(XmlElement root) {
       if (p == 0) {
         measures.add(MeasureId(ids.take()));
       }
-      reader.bars.add(_BarReader(reader, bar).read(measure));
+      reader.record.bars.add(_BarReader(reader, bar).read(measure));
     }
   }
-  final parts = [for (final reader in readers) reader.record()]
-    ..forEach(keepSignsOfUnclosedTrills);
+  final parts = [
+    for (final reader in readers)
+      reader.record..drums.addAll([for (final drum in reader.kit) drum.sound]),
+  ]..forEach(keepSignsOfUnclosedTrills);
   return DocumentRecord(
     meta: _meta(root),
     parts: parts,
@@ -172,43 +177,25 @@ final class _KitDrum {
 /// A part's header, and what reading its bars carries from one to the next.
 final class _PartReader {
   _PartReader({
+    required this.record,
     required this.ids,
     required this.printed,
     required this.joins,
     required this.writtenHere,
     required this.measures,
-    required this.id,
-    required this.staves,
-    required this.name,
-    required this.shortName,
-    required this.program,
-    required this.bank,
-    required this.transposition,
-    required this.strings,
-    required this.lines,
-    required this.hidden,
     required this.kit,
   });
 
+  /// The record the part is read into. Its bars and marks fill as the bars
+  /// are read, and its drums once every bar has been.
+  final PartRecord record;
   final Ids ids;
   final Map<NoteId, bool> printed;
   final Map<EventId, bool>? joins;
   final bool writtenHere;
   final List<XmlElement> measures;
-  final PartId id;
-  final List<StaffId> staves;
-  final String name;
-  final String shortName;
-  final int program;
-  final int bank;
-  final Interval transposition;
-  final List<Pitch> strings;
-  final List<int> lines;
-  final bool hidden;
   final List<_KitDrum> kit;
 
-  final bars = <BarRecord>[];
-  final marks = <(String, String), List<LineMark>>{};
   var _marks = 0;
 
   /// Divisions of a whole note, once the part has declared them.
@@ -226,7 +213,7 @@ final class _PartReader {
     Anchor anchor, {
     bool? above,
     bool ofStopVoice = false,
-  }) => marks
+  }) => record.marks
       .putIfAbsent((element, number), () => [])
       .add(
         LineMark.start(
@@ -238,25 +225,9 @@ final class _PartReader {
         ),
       );
 
-  void stop(String element, String number, Anchor anchor) => marks
+  void stop(String element, String number, Anchor anchor) => record.marks
       .putIfAbsent((element, number), () => [])
       .add(LineMark.stop(anchor, _marks++));
-
-  PartRecord record() => PartRecord(
-    id: id,
-    staves: staves,
-    name: name,
-    shortName: shortName,
-    program: program,
-    bank: bank,
-    transposition: transposition,
-    strings: strings,
-    lines: lines,
-    hidden: hidden,
-    drums: [for (final drum in kit) drum.sound],
-    bars: bars,
-    marks: marks,
-  );
 }
 
 /// The most bars a score read from a file holds, counted once for each
@@ -378,21 +349,26 @@ _PartReader _header(
   }
 
   return _PartReader(
+    record: PartRecord(
+      id: PartId(ids.take()),
+      staves: [for (var i = 0; i < staves; i++) StaffId(ids.take())],
+      name: name.innerText,
+      shortName: scorePart.getElement('part-abbreviation')?.innerText ?? '',
+      program: program,
+      bank: bank,
+      transposition: transposition ?? Interval.unison,
+      strings: strings ?? const [],
+      lines: lines,
+      hidden: unprinted.length == staves,
+      drums: [],
+      bars: [],
+      marks: {},
+    ),
     ids: ids,
     printed: printed,
     joins: joins,
     writtenHere: writtenHere,
     measures: measures,
-    id: PartId(ids.take()),
-    staves: [for (var i = 0; i < staves; i++) StaffId(ids.take())],
-    name: name.innerText,
-    shortName: scorePart.getElement('part-abbreviation')?.innerText ?? '',
-    program: program,
-    bank: bank,
-    transposition: transposition ?? Interval.unison,
-    strings: strings ?? const [],
-    lines: lines,
-    hidden: unprinted.length == staves,
     kit: kit,
   );
 }
@@ -667,7 +643,7 @@ final class _BarReader {
   }
 
   int _staff(XmlElement parent) =>
-      _staffNumber(parent.getElement('staff'), part.staves.length);
+      _staffNumber(parent.getElement('staff'), part.record.staves.length);
 
   /// The voice [parent] names. Without one it is the first voice of its
   /// [staff], as export numbers voices.
@@ -749,13 +725,13 @@ final class _BarReader {
           clefs.add((
             staff: _staffNumber(
               child.getAttributeNode('number'),
-              part.staves.length,
+              part.record.staves.length,
             ),
             at: cursor,
             clef: _clef(child),
           ));
         case 'transpose':
-          if (_interval(child) != part.transposition) {
+          if (_interval(child) != part.record.transposition) {
             Source(child).refuse('a part keeps one transposition');
           }
         case 'measure-style':
@@ -764,7 +740,7 @@ final class _BarReader {
             measureRepeats.add((
               staff: number == null
                   ? null
-                  : _staffNumber(number, part.staves.length),
+                  : _staffNumber(number, part.record.staves.length),
               bars: switch (repeat.getAttribute('type')) {
                 'start' => integerOf(repeat.innerText) ?? 1,
                 _ => null,

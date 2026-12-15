@@ -691,7 +691,8 @@ extension on _BarReader {
         switch (child.name.local) {
           case 'fingering' when fingerProblem(number) == null:
             record.fingering ??= number;
-          case 'string' when number >= 1 && number <= part.strings.length:
+          case 'string'
+              when number >= 1 && number <= part.record.strings.length:
             record.string ??= number;
         }
       }
