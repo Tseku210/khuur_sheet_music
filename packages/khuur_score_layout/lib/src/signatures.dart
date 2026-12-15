@@ -268,17 +268,6 @@ BarHead _joined(List<List<BarHead>> groups, {required double repeat}) {
   return x == 0 ? BarHead.none : BarHead(items: items, width: x + _headGap);
 }
 
-GlyphDraw _glyph(
-  Glyph glyph,
-  double x,
-  double y,
-  EngravingStyle style, {
-  required InkRole ink,
-  double scale = 1,
-}) {
-  return glyphAt(style.font, glyph, SpPoint(x, y), scale: scale, ink: ink);
-}
-
 /// The clef's glyph and the scale to draw it at. It is full size at the start
 /// of a system and small where the clef changes. SMuFL has a `Change` glyph
 /// for the three plain clefs. An octave clef or a percussion clef is its
@@ -316,13 +305,15 @@ GlyphDraw _clefAt(
   required EngravingStyle style,
 }) {
   final (:glyph, :scale) = clefGlyph(clef, change: change);
-  return _glyph(
+  return glyphAt(
+    style.font,
     glyph,
-    left - style.font[glyph].box.left * scale,
-    yOfStep(2 * (clef.line - 1)),
-    style,
-    ink: InkRole.clef,
+    SpPoint(
+      left - style.font[glyph].box.left * scale,
+      yOfStep(2 * (clef.line - 1)),
+    ),
     scale: scale,
+    ink: InkRole.clef,
   );
 }
 
@@ -402,11 +393,10 @@ BarHead keySignatureItems(
     x += gap;
     items.add((
       staff: staff,
-      drawable: _glyph(
+      drawable: glyphAt(
+        style.font,
         glyph,
-        x,
-        yOfStep(step),
-        style,
+        SpPoint(x, yOfStep(step)),
         ink: InkRole.keySignature,
       ),
     ));
@@ -504,7 +494,12 @@ BarHead meterItems(
     for (final glyph in row.glyphs) {
       items.add((
         staff: staff,
-        drawable: _glyph(glyph, x, row.y, style, ink: InkRole.timeSignature),
+        drawable: glyphAt(
+          style.font,
+          glyph,
+          SpPoint(x, row.y),
+          ink: InkRole.timeSignature,
+        ),
       ));
       x += style.font[glyph].advance;
     }
