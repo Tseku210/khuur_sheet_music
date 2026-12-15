@@ -87,7 +87,7 @@ _Result _apply(Score score, Edit edit, _Ids ids, EditSession session) {
     RemoveNote(:final note) => _Result(
       _removeNote(score, _targetHead(score, note)),
     ),
-    SetTone(:final note, :final tone) => _setNoteTone(score, note, tone),
+    SetTone(:final note, :final tone) => _Result(_setTone(score, note, tone)),
     SetValue(:final event, :final value, ripple: Ripple.none) => _Result(
       _setValue(score, _target(score, event), _checked(value), ids),
     ),
@@ -182,17 +182,11 @@ _Result _apply(Score score, Edit edit, _Ids ids, EditSession session) {
     SetTempoMarks(:final measure, :final marks) => _Result(
       _setTempoMarks(score, measure, marks),
     ),
-    InsertMeasures(:final before, :final count) => _insertMeasuresBefore(
-      score,
-      before,
-      count,
-      ids,
+    InsertMeasures(:final before, :final count) => _Result(
+      _insertMeasures(score, before, count, ids),
     ),
-    DeleteMeasures(:final first, :final last) => _deleteMeasuresBetween(
-      score,
-      first,
-      last,
-      ids,
+    DeleteMeasures(:final first, :final last) => _Result(
+      _deleteMeasures(score, first, last, ids),
     ),
     SetBarline(:final measure, :final barline) => _setBarline(
       score,

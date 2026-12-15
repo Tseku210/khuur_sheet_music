@@ -4,12 +4,6 @@ part of 'session.dart';
 // [RemoveNote] when it clears a tie from the bar before. An edit that
 // changes nothing returns the same score.
 
-_Result _setNoteTone(Score score, NoteRef note, Tone tone) {
-  final head = _targetHead(score, note);
-  _checkTone(score, _staffOf(score, note.event, head.timed), tone);
-  return _Result(_setTone(score, head, tone));
-}
-
 /// The staff that [timed], the event [ref] resolved to, is on. A ref
 /// resolves by its id alone, so the staff it names can be another one.
 /// Refused when the score no longer has the staff it names.
@@ -303,9 +297,12 @@ Score _removeNote(Score score, _Head head) {
   return _replace(score, timed, left);
 }
 
-/// Moves [head] and every head tied to it to [tone], keeping each chord in
-/// tone order. Refused when a chord in the chain already has [tone].
-Score _setTone(Score score, _Head head, Tone tone) {
+/// Moves the head [ref] names and every head tied to it to [tone], keeping
+/// each chord in tone order. Refused when a chord in the chain already has
+/// [tone].
+Score _setTone(Score score, NoteRef ref, Tone tone) {
+  final head = _targetHead(score, ref);
+  _checkTone(score, _staffOf(score, ref.event, head.timed), tone);
   if (head.note.tone == tone) {
     return score;
   }
