@@ -445,8 +445,7 @@ BarLayout layoutBar(
 
   final skylines = [for (final _ in view.staves) Skyline()];
   for (final item in items) {
-    final x = item.centred ? (xs[item.slice] + xs.last) / 2 : xs[item.slice];
-    skylines[item.staff].add(item.drawable.bounds.shift(x, 0));
+    skylines[item.staff].add(item.drawable.bounds.shift(item.xIn(xs), 0));
   }
   for (final beam in beams) {
     beam.boxes.forEach(skylines[beam.first.staff].add);
