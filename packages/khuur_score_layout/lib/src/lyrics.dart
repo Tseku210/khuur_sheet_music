@@ -678,12 +678,7 @@ List<Drawable> placeLyrics(
             syllable.text,
             SpPoint(x, y),
             spec: spec,
-            bounds: Box(
-              x,
-              y - syllable.extent.ascent,
-              end,
-              y + syllable.extent.descent,
-            ),
+            bounds: syllable.extent.boxAt(x, y),
             ink: InkRole.lyric,
             owner: syllable.owner,
           ),
