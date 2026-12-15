@@ -27,6 +27,23 @@ typedef InkErrors = ({
   double edge,
 });
 
+const InkErrors _noErrors = (
+  centreX: 0.0,
+  centreY: 0.0,
+  width: 0.0,
+  height: 0.0,
+  edge: 0.0,
+);
+
+/// The worse of [a] and [b] in each field.
+InkErrors _worse(InkErrors a, InkErrors b) => (
+  centreX: math.max(a.centreX, b.centreX),
+  centreY: math.max(a.centreY, b.centreY),
+  width: math.max(a.width, b.width),
+  height: math.max(a.height, b.height),
+  edge: math.max(a.edge, b.edge),
+);
+
 /// Logical pixels per staff space, and device pixels per logical pixel.
 typedef GateSize = ({double spacePx, double pixelRatio});
 
@@ -152,7 +169,7 @@ Future<InkErrors?> measureGlyph(
     rise + row / phases,
   );
 
-  var worst = (centreX: 0.0, centreY: 0.0, width: 0.0, height: 0.0, edge: 0.0);
+  var worst = _noErrors;
   // One image per row of cells, which keeps a tall glyph's image inside the
   // texture size of an old phone.
   for (var row = 0; row < phases; row++) {
@@ -195,31 +212,20 @@ Future<InkErrors?> measureGlyph(
         right: origin.dx + box.right * unit,
         bottom: origin.dy + box.bottom * unit,
       );
-      worst = (
-        centreX: math.max(
-          worst.centreX,
-          ((ink.left + ink.right) / 2 - (want.left + want.right) / 2).abs(),
-        ),
-        centreY: math.max(
-          worst.centreY,
-          ((ink.top + ink.bottom) / 2 - (want.top + want.bottom) / 2).abs(),
-        ),
-        width: math.max(
-          worst.width,
-          ((ink.right - ink.left) - (want.right - want.left)).abs(),
-        ),
-        height: math.max(
-          worst.height,
-          ((ink.bottom - ink.top) - (want.bottom - want.top)).abs(),
-        ),
+      worst = _worse(worst, (
+        centreX: ((ink.left + ink.right) / 2 - (want.left + want.right) / 2)
+            .abs(),
+        centreY: ((ink.top + ink.bottom) / 2 - (want.top + want.bottom) / 2)
+            .abs(),
+        width: ((ink.right - ink.left) - (want.right - want.left)).abs(),
+        height: ((ink.bottom - ink.top) - (want.bottom - want.top)).abs(),
         edge: [
-          worst.edge,
           (ink.left - want.left).abs(),
           (ink.top - want.top).abs(),
           (ink.right - want.right).abs(),
           (ink.bottom - want.bottom).abs(),
         ].reduce(math.max),
-      );
+      ));
     }
   }
   return worst;
@@ -319,13 +325,7 @@ Future<List<String>> glyphGateFailures(
 }) async {
   final failures = <String>[];
   for (final size in [...viewSizes, tableSize]) {
-    var worst = (
-      centreX: 0.0,
-      centreY: 0.0,
-      width: 0.0,
-      height: 0.0,
-      edge: 0.0,
-    );
+    var worst = _noErrors;
     for (final glyph in Glyph.values) {
       final errors = await measureGlyph(
         painter,
@@ -344,13 +344,7 @@ Future<List<String>> glyphGateFailures(
           ? failuresAtTableSize(errors)
           : failuresAtViewSize(errors);
       failures.addAll([for (final failure in found) '$where: $failure']);
-      worst = (
-        centreX: math.max(worst.centreX, errors.centreX),
-        centreY: math.max(worst.centreY, errors.centreY),
-        width: math.max(worst.width, errors.width),
-        height: math.max(worst.height, errors.height),
-        edge: math.max(worst.edge, errors.edge),
-      );
+      worst = _worse(worst, errors);
     }
     report(
       'gate 1: ${size.spacePx} px per staff space, ratio '
