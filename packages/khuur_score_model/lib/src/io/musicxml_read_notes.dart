@@ -1,7 +1,7 @@
 part of 'musicxml_read.dart';
 
-/// What the bar's last note that was not a grace left for a `<chord/>` note
-/// to join.
+/// What the bar's last note that was not a grace, or a `<backup>` or a
+/// `<forward>` after it, left for a `<chord/>` note to join.
 sealed class _Last {
   const _Last();
 }
@@ -18,6 +18,14 @@ final class _LastRest extends _Last {
 
 final class _LastCue extends _Last {
   const _LastCue();
+}
+
+/// A `<backup>` or a `<forward>`, named [name], moved the cursor after the
+/// last note, so a `<chord/>` note has no chord at the cursor to join.
+final class _LastMove extends _Last {
+  const _LastMove(this.name);
+
+  final String name;
 }
 
 /// A grace chord waiting for its principal chord. Its line ends wait with
@@ -108,6 +116,8 @@ extension on _BarReader {
           return;
         case _LastRest():
           Source(chord).refuse('a chord note follows a rest');
+        case _LastMove(:final name):
+          Source(chord).refuse('a chord note follows a $name');
         // The chord lasts as long as its first note. Exporters such as
         // Sibelius write the other notes' durations without dots or tuplets.
         case _LastChord(:final record):

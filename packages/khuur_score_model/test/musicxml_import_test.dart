@@ -363,6 +363,29 @@ final List<Refusal> refusals = [
     at: '$bar0/note[2]/chord',
   ),
   refuses(
+    'a chord note follows a backup',
+    [
+      (
+        e5,
+        '$e5${backup(48)}'
+            '${note('G5', 12, 'quarter', '<chord/><voice>2</voice>')}',
+      ),
+    ],
+    at: '$bar0/note[4]/chord',
+  ),
+  refuses(
+    'a chord note follows a forward',
+    [
+      (
+        d5,
+        '$d5${forward(12, '<voice>1</voice>')}'
+            '${note('G5', 12, 'quarter', '<chord/>')}',
+      ),
+      (e5, note('E5', 12, 'quarter')),
+    ],
+    at: '$bar0/note[3]/chord',
+  ),
+  refuses(
     'a measure rest shares its voice',
     [(c5, '<note><rest measure="yes"/><duration>12</duration></note>')],
     at: '$bar0/note[1]/rest',
