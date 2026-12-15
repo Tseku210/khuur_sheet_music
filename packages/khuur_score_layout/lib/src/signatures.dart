@@ -697,38 +697,23 @@ List<Drawable> placeBarlines(
       repeatAlone(index) && bars[index].of.edges.repeatEnd != null;
   bool replaced(int index) =>
       repeatAlone(index) && bars[index].of.edges.end == Barline.regular;
+  void place(List<_Piece> pieces, double left) => drawables.addAll(
+    _placePieces(pieces, left, groups: groups, tops: tops, style: style),
+  );
   for (final (index, (of: (:edges, :head), :frame)) in bars.indexed) {
     if (edges.repeatStart && !(index > 0 && joined(index - 1))) {
-      drawables.addAll(
-        _placePieces(
-          _startRepeat,
-          frame.left + head - _headGap - startRepeatWidth(style),
-          groups: groups,
-          tops: tops,
-          style: style,
-        ),
+      place(
+        _startRepeat,
+        frame.left + head - _headGap - startRepeatWidth(style),
       );
     }
     if (joined(index)) {
-      drawables.addAll(
-        _placePieces(
-          _joinedRepeat,
-          bars[index + 1].frame.left - _piecesWidth(_joinedRepeat, style) / 2,
-          groups: groups,
-          tops: tops,
-          style: style,
-        ),
+      place(
+        _joinedRepeat,
+        bars[index + 1].frame.left - _piecesWidth(_joinedRepeat, style) / 2,
       );
     } else if (!replaced(index)) {
-      drawables.addAll(
-        _placePieces(
-          _endPieces(edges),
-          frame.barline,
-          groups: groups,
-          tops: tops,
-          style: style,
-        ),
-      );
+      place(_endPieces(edges), frame.barline);
     }
   }
   return drawables;
