@@ -961,7 +961,7 @@ final class OverlayPainter extends CustomPainter {
     final position = playback?.value;
     if (palette.playback.ink case final ink?) {
       for (final ref in position?.playing ?? const <EventRef>[]) {
-        for (final drawable in _system.drawablesOf(ElementOwner(ref))) {
+        for (final drawable in _owned[ref] ?? const <Drawable>[]) {
           paintDrawable(canvas, drawable, glyphs, scale, ink);
         }
       }
