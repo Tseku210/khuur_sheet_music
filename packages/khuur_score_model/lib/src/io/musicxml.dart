@@ -1247,11 +1247,7 @@ XmlElement _time(Meter meter) => _el(
     _text('beat-type', '${meter.unit}'),
   ],
   {
-    'symbol': switch (meter.symbol) {
-      MeterSymbol.numeric => null,
-      MeterSymbol.common => 'common',
-      MeterSymbol.cut => 'cut',
-    },
+    'symbol': meter.symbol == MeterSymbol.numeric ? null : meter.symbol.name,
   },
 );
 

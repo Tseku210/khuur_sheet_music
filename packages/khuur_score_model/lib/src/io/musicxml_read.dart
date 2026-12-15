@@ -769,11 +769,8 @@ final class _BarReader {
     }
     return KeySignature(
       stated,
-      switch (key.getElement('mode')?.innerText.trim()) {
-        'major' => KeyMode.major,
-        'minor' => KeyMode.minor,
-        _ => KeyMode.none,
-      },
+      KeyMode.values.asNameMap()[key.getElement('mode')?.innerText.trim()] ??
+          KeyMode.none,
     );
   }
 
@@ -798,11 +795,9 @@ final class _BarReader {
     final meter = Meter(
       [for (final group in groups.innerText.split('+')) integerOf(group) ?? 0],
       unit,
-      symbol: switch (time.getAttribute('symbol')) {
-        'common' => MeterSymbol.common,
-        'cut' => MeterSymbol.cut,
-        _ => MeterSymbol.numeric,
-      },
+      symbol:
+          MeterSymbol.values.asNameMap()[time.getAttribute('symbol')] ??
+          MeterSymbol.numeric,
     );
     if (meterProblem(meter) case final problem?) {
       Source(time).refuse(problem);

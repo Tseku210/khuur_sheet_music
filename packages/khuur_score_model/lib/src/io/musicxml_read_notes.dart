@@ -583,11 +583,12 @@ extension on _BarReader {
       }
     }
     if (chord.stem == StemDirection.auto) {
-      chord.stem = switch (note.getElement('stem')?.innerText.trim()) {
-        'up' => StemDirection.up,
-        'down' => StemDirection.down,
-        _ => StemDirection.auto,
-      };
+      chord.stem =
+          StemDirection.values.asNameMap()[note
+              .getElement('stem')
+              ?.innerText
+              .trim()] ??
+          StemDirection.auto;
     }
     for (final (i, lyric) in note.findElements('lyric').indexed) {
       final texts = [
