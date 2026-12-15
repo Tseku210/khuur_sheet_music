@@ -275,19 +275,11 @@ final class PlaybackCompiler {
           );
       // The tie into this window waits, from the bar before, in the lane
       // of its own voice. It moves to the voice it lands in.
-      VoiceSlot landsAtStart(
-        StaffId staff,
-        VoiceSlot voice,
-        Tone tone,
-        bool Function(VoiceSlot slot) tiedInVoice,
-      ) => landsIn(staff, voice, tone, Moment.zero, tiedInVoice);
-      _landAcrossVoices(ties, (tie) => tie.$2, (k, Moment.zero), landsAtStart);
-      _landAcrossVoices(
-        trilledTies,
-        (tie) => tie.$1,
-        (k, Moment.zero),
-        landsAtStart,
-      );
+      _landAcrossVoices(ties, (tie) => tie.$2, (k, Moment.zero), landsIn);
+      _landAcrossVoices(trilledTies, (tie) => tie.$1, (
+        k,
+        Moment.zero,
+      ), landsIn);
       // The lane a tie from [voice] that goes on at [on] waits in.
       (StaffId, VoiceSlot, Tone) laneOn(
         StaffId staff,
@@ -1311,8 +1303,8 @@ List<_Chord> _inTimeOrder(List<_Chord> chords) {
 }
 
 /// Moves each tie of [waiting] that [goesOn] at [at] to the lane of the voice
-/// it lands in there, by [landsIn], which is told whether a voice's own tie
-/// lands on its head.
+/// it lands in there, by [landsIn], which is told the moment of [at] and
+/// whether a voice's own tie lands on its head.
 void _landAcrossVoices<T>(
   Map<(StaffId, VoiceSlot, Tone), T> waiting,
   (int, Moment) Function(T tie) goesOn,
@@ -1321,6 +1313,7 @@ void _landAcrossVoices<T>(
     StaffId staff,
     VoiceSlot voice,
     Tone tone,
+    Moment at,
     bool Function(VoiceSlot slot) tiedInVoice,
   )
   landsIn,
@@ -1339,6 +1332,7 @@ void _landAcrossVoices<T>(
       staff,
       voice,
       tone,
+      at.$2,
       (slot) => arriving.contains((staff, slot, tone)),
     );
     if (lands != voice) {
