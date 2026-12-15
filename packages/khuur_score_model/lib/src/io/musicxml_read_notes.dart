@@ -127,12 +127,7 @@ extension on _BarReader {
     int index,
     ({XmlElement element, Fraction raw, Length length}) duration,
   ) {
-    final staff = _staff(note);
-    final lane = _lane(
-      _voice(note, staff),
-      staff,
-      Source(note.getElement('voice') ?? note),
-    );
+    final lane = _laneOf(note);
     final record = lane.record;
     final onset = cursor;
     if (onset < record.end) {
@@ -490,12 +485,7 @@ extension on _BarReader {
     final marks = _notations(note);
     var pending = note.getElement('chord') == null ? null : lastGrace;
     if (pending == null) {
-      final staff = _staff(note);
-      final lane = _lane(
-        _voice(note, staff),
-        staff,
-        Source(note.getElement('voice') ?? note),
-      );
+      final lane = _laneOf(note);
       final type = note.getElement('type');
       pending = _PendingGrace(
         GraceRecord(

@@ -559,14 +559,7 @@ final class _BarReader {
           final (:element, raw: _, :length) = _duration(child);
           final voice = child.getElement('voice');
           if (voice != null) {
-            final staff = _staff(child);
-            _lane(
-              _voice(child, staff),
-              staff,
-              Source(voice),
-            ).record.lastForward = Source(
-              child,
-            );
+            _laneOf(child).record.lastForward = Source(child);
           }
           _advance(length, Source(element));
         case 'attributes':
@@ -659,10 +652,22 @@ final class _BarReader {
     return number;
   }
 
-  _Lane _lane(int voice, int staff, Source source) => lanes.putIfAbsent(
-    voice,
-    () => _Lane(LaneRecord(voice: voice, staff: staff, voiceSource: source)),
-  );
+  /// The lane of the staff and voice [parent] names, opened when it is the
+  /// first to name them.
+  _Lane _laneOf(XmlElement parent) {
+    final staff = _staff(parent);
+    final voice = _voice(parent, staff);
+    return lanes.putIfAbsent(
+      voice,
+      () => _Lane(
+        LaneRecord(
+          voice: voice,
+          staff: staff,
+          voiceSource: Source(parent.getElement('voice') ?? parent),
+        ),
+      ),
+    );
+  }
 
   /// The lanes that hold events, once their tuplets are closed and no two
   /// of them claim one voice slot.
