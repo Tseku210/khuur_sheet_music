@@ -742,6 +742,9 @@ final class SystemLead {
   /// The same for every later system, with short names.
   final double indent;
 
+  /// x where the staves start on the first system or on a later one.
+  double indentOn({required bool first}) => first ? firstIndent : indent;
+
   /// The first and last staff index of each part.
   List<(int, int)> get groups => [
     for (final part in parts) (part.firstStaff, part.lastStaff),
@@ -824,7 +827,7 @@ List<Drawable> placeLead(
   required List<double> tops,
   required EngravingStyle style,
 }) {
-  final indent = first ? lead.firstIndent : lead.indent;
+  final indent = lead.indentOn(first: first);
   final spec = style.specOf(TextRole.partName);
   final nameRight = indent - lead.braceRoom - _nameGap;
   final drawables = <Drawable>[];

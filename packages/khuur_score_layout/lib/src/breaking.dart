@@ -343,7 +343,7 @@ final class SystemPlan {
   List<double> get staffTops => [for (final staff in staves) staff.top];
 
   /// x where the staves start.
-  double get indent => key.first ? key.lead.firstIndent : key.lead.indent;
+  double get indent => key.lead.indentOn(first: key.first);
 }
 
 /// The result of line breaking, kept to resume from.
@@ -509,7 +509,7 @@ List<MeasureId> _starts(
       break;
     }
     starts.add(id);
-    final room = width - (start == 0 ? lead.firstIndent : lead.indent);
+    final room = width - lead.indentOn(first: start == 0);
     start = _endOf(units, start, room) + 1;
   }
   return starts;
@@ -659,7 +659,7 @@ Iterable<BarLayout> _firstBracket(List<BreakUnit> units) sync* {
 SystemPlan planSystem(SystemKey key, EngravingStyle style, TextMeasurer text) {
   final units = key.units;
   final next = key.next;
-  final indent = key.first ? key.lead.firstIndent : key.lead.indent;
+  final indent = key.lead.indentOn(first: key.first);
   var fixed =
       indent + units.first.widths.systemHead + (next?.widths.courtesy ?? 0);
   for (final unit in units) {
