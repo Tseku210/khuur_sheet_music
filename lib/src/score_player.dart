@@ -326,11 +326,7 @@ final class ScorePlayer {
       if (end > at) {
         return false;
       }
-      _output.noteOff(
-        soundFont: voice.soundFont,
-        channel: voice.channel,
-        key: voice.key,
-      );
+      _noteOff(voice);
       return true;
     });
     _express(run, at);
@@ -354,11 +350,7 @@ final class ScorePlayer {
       );
       final held = run.soundingUntil[voice];
       if (held != null) {
-        _output.noteOff(
-          soundFont: soundFont,
-          channel: note.channel,
-          key: note.key,
-        );
+        _noteOff(voice);
       }
       _output.noteOn(
         soundFont: soundFont,
@@ -376,8 +368,9 @@ final class ScorePlayer {
     run.expressedAt = at;
     for (final (:soundFont, :channel, :expression) in run.expressions) {
       final value = expression.at(at);
-      if (run.expressed[(soundFont: soundFont, channel: channel)] != value) {
-        run.expressed[(soundFont: soundFont, channel: channel)] = value;
+      final key = (soundFont: soundFont, channel: channel);
+      if (run.expressed[key] != value) {
+        run.expressed[key] = value;
         _output.expression(
           soundFont: soundFont,
           channel: channel,
@@ -405,11 +398,15 @@ final class ScorePlayer {
   }
 
   void _silence(_Run run) {
-    for (final (:soundFont, :channel, :key) in run.soundingUntil.keys) {
-      _output.noteOff(soundFont: soundFont, channel: channel, key: key);
-    }
+    run.soundingUntil.keys.forEach(_noteOff);
     run.soundingUntil.clear();
   }
+
+  void _noteOff(_Voice voice) => _output.noteOff(
+    soundFont: voice.soundFont,
+    channel: voice.channel,
+    key: voice.key,
+  );
 
   /// Stops the timer and the ticker and lets go of what sounds. The caller
   /// enters the next phase.
@@ -538,9 +535,11 @@ final class _Run {
   int unsent;
 
   /// The script second at which each key that is on gets its note off.
-  final Map<({SoundFont soundFont, int channel, int key}), double>
-  soundingUntil = {};
+  final Map<_Voice, double> soundingUntil = {};
 }
+
+/// A key held on a channel of a SoundFont.
+typedef _Voice = ({SoundFont soundFont, int channel, int key});
 
 /// Script seconds as a function of wall time, from one anchor.
 ///
