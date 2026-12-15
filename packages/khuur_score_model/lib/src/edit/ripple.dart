@@ -471,10 +471,7 @@ _Rippled _ripple(
     for (final s in first.staves)
       if (moving.contains(s.staff))
         for (final slot in VoiceSlot.values)
-          (s.staff, slot): [
-            for (final (item, from) in _Stream(old, s.staff, slot).items)
-              (item: item, span: item.span, origin: from),
-          ],
+          (s.staff, slot): _Stream(old, s.staff, slot).items,
   };
   var placed = shift.from(origin);
   final starts = {for (final staff in moving) staff: <Length>[]};
