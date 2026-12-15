@@ -967,42 +967,36 @@ List<_Wide> _directions(
   }
 
   final head = font[Glyph.noteheadBlack].box;
-  for (final direction in directions) {
-    if (direction is DynamicMark) {
-      final glyph = dynamicGlyph(direction.level);
-      final metrics = font[glyph];
-      final centre =
-          metrics.anchors[GlyphAnchor.opticalCenter]?.x ??
-          (metrics.box.left + metrics.box.right) / 2;
-      add(
-        _Row(font, ink: InkRole.dynamics)..glyph(glyph),
-        direction,
-        Side.below,
-        _Lane.dynamics,
-        x: (head.left + head.right) / 2 - centre,
-      );
-    }
+  for (final direction in directions.whereType<DynamicMark>()) {
+    final glyph = dynamicGlyph(direction.level);
+    final metrics = font[glyph];
+    final centre =
+        metrics.anchors[GlyphAnchor.opticalCenter]?.x ??
+        (metrics.box.left + metrics.box.right) / 2;
+    add(
+      _Row(font, ink: InkRole.dynamics)..glyph(glyph),
+      direction,
+      Side.below,
+      _Lane.dynamics,
+      x: (head.left + head.right) / 2 - centre,
+    );
   }
-  for (final direction in directions) {
-    if (direction is TextMark) {
-      add(
-        _Row(font, ink: InkRole.expression)
-          ..text(direction.text, style.specOf(TextRole.expression), text),
-        direction,
-        direction.above ? Side.above : Side.below,
-        direction.above ? _Lane.textAbove : _Lane.textBelow,
-      );
-    }
+  for (final direction in directions.whereType<TextMark>()) {
+    add(
+      _Row(font, ink: InkRole.expression)
+        ..text(direction.text, style.specOf(TextRole.expression), text),
+      direction,
+      direction.above ? Side.above : Side.below,
+      direction.above ? _Lane.textAbove : _Lane.textBelow,
+    );
   }
-  for (final direction in directions) {
-    if (direction is ChordSymbol) {
-      add(
-        _chordSymbol(direction, view, style, text),
-        direction,
-        Side.above,
-        _Lane.chordSymbols,
-      );
-    }
+  for (final direction in directions.whereType<ChordSymbol>()) {
+    add(
+      _chordSymbol(direction, view, style, text),
+      direction,
+      Side.above,
+      _Lane.chordSymbols,
+    );
   }
   return marks;
 }
