@@ -287,13 +287,7 @@ Score _removeNote(Score score, _Head head) {
             chord.notes.indexWhere((n) => n.id == note.id),
           ),
         )
-      : RestEvent(
-          id: chord.id,
-          value: chord.value,
-          articulations: Set.unmodifiable(
-            chord.articulations.intersection(restMarks),
-          ),
-        );
+      : _restFor(chord);
   return _replace(score, timed, left);
 }
 

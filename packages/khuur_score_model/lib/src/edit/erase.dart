@@ -214,15 +214,7 @@ List<VoiceItem> _cleared(
       case Content() when pick(item, at, duration):
         cleared.addAll(switch (item) {
           _ when gaps => [Gap(item.span)],
-          ChordEvent(:final id, :final value, :final articulations) => [
-            RestEvent(
-              id: id,
-              value: value,
-              articulations: Set.unmodifiable(
-                articulations.intersection(restMarks),
-              ),
-            ),
-          ],
+          final ChordEvent chord => [_restFor(chord)],
           RestEvent() || MeasureRest() => [item],
           Tuplet() => _rests(grid, written, item.span, ids),
         });
@@ -252,6 +244,14 @@ List<VoiceItem> _cleared(
   }
   return cleared;
 }
+
+/// The rest [chord] leaves: its id and value, with only the marks a rest
+/// holds.
+RestEvent _restFor(ChordEvent chord) => RestEvent(
+  id: chord.id,
+  value: chord.value,
+  articulations: Set.unmodifiable(chord.articulations.intersection(restMarks)),
+);
 
 /// Whether [items] hold only rests that print plainly, in tuplets or not.
 bool _onlyRests(Iterable<VoiceItem> items) => items.every(
