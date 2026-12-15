@@ -571,21 +571,15 @@ List<Drawable> placeTies(
   final drawables = <Drawable>[];
   for (final (index, (:of, :frame)) in bars.indexed) {
     for (final end in of) {
+      final SpPoint start;
+      SpPoint stop;
       switch (end) {
         case TieWithin(:final from, :final to):
-          final start = frame.at(from);
-          drawables.add(
-            _tie(
-              start,
-              _tieStop(start, frame.at(to)),
-              side: end.side,
-              owner: end.owner,
-              style: style,
-            ),
-          );
+          start = frame.at(from);
+          stop = _tieStop(start, frame.at(to));
         case TieLeaving(:final from, :final to):
-          final start = frame.at(from);
-          var stop = SpPoint(right[from.staff] - inset, start.y);
+          start = frame.at(from);
+          stop = SpPoint(right[from.staff] - inset, start.y);
           if (bars.elementAtOrNull(index + 1) case (
             of: final nextEnds,
             frame: final nextFrame,
@@ -598,34 +592,18 @@ List<Drawable> placeTies(
               stop = _tieStop(start, nextFrame.at(arriving.to));
             }
           }
-          drawables.add(
-            _tie(start, stop, side: end.side, owner: end.owner, style: style),
-          );
         case TieArriving(:final to) when index == 0:
-          final stop = frame.at(to);
-          drawables.add(
-            _tie(
-              SpPoint(left + inset, stop.y),
-              stop,
-              side: end.side,
-              owner: end.owner,
-              style: style,
-            ),
-          );
+          stop = frame.at(to);
+          start = SpPoint(left + inset, stop.y);
         case TieArriving():
-          break;
+          continue;
         case TieOpen(:final from):
-          final start = frame.at(from);
-          drawables.add(
-            _tie(
-              start,
-              SpPoint(start.x + letRingLength, start.y),
-              side: end.side,
-              owner: end.owner,
-              style: style,
-            ),
-          );
+          start = frame.at(from);
+          stop = SpPoint(start.x + letRingLength, start.y);
       }
+      drawables.add(
+        _tie(start, stop, side: end.side, owner: end.owner, style: style),
+      );
     }
   }
   return drawables;
