@@ -949,6 +949,10 @@ double _middle(Box box) => (box.top + box.bottom) / 2;
 
 /// A tie from [from] to [to], outside its own anchors by at most [tieRise]
 /// at [scale].
+///
+/// The arc's rise grows with its length up to [tieRise]. It is then raised
+/// until the middle half of the curve lies outside the nearer anchor's y,
+/// and clamped so its outer edge stays within [tieRise] of that y.
 CurveDraw _tie(
   SpPoint from,
   SpPoint to, {
@@ -963,15 +967,37 @@ CurveDraw _tie(
     Side.above => math.min(from.y, to.y),
     Side.below => math.max(from.y, to.y),
   };
-  return curveBetween(
-    from,
-    to,
-    side: side,
-    rise: rise,
-    clear: clear,
-    limit: side == Side.above ? clear - rise : clear + rise,
-    endThickness: defaults.tieEndpointThickness * scale,
-    midThickness: defaults.tieMidpointThickness * scale,
+  final limit = side == Side.above ? clear - rise : clear + rise;
+  final endThickness = defaults.tieEndpointThickness * scale;
+  final midThickness = defaults.tieMidpointThickness * scale;
+  final s = side == Side.above ? -1.0 : 1.0;
+  double o(double y) => s * y;
+  final allowance = (midThickness + endThickness) / 2;
+  final span = (to.x - from.x).abs();
+  double base(double t) {
+    final u = 1 - t;
+    return (u * u * u + 3 * u * u * t) * from.y +
+        (3 * u * t * t + t * t * t) * to.y;
+  }
+
+  final d0 = math.min(rise, span / 4) / bezierPull(0.5);
+  final dClear = math.max(
+    0,
+    (o(clear) + allowance - math.min(o(base(0.25)), o(base(0.75)))) /
+        bezierPull(0.25),
+  );
+  final dMax = math.max(
+    0,
+    (o(limit) - allowance - math.max(o(from.y), o(to.y))) / bezierPull(0.5),
+  );
+  final d = math.min(math.max(d0, dClear), dMax);
+  return CurveDraw(
+    start: from,
+    control1: SpPoint(from.x + (to.x - from.x) / 4, from.y + s * d),
+    control2: SpPoint(from.x + 3 * (to.x - from.x) / 4, to.y + s * d),
+    end: to,
+    endThickness: endThickness,
+    midThickness: midThickness,
     ink: InkRole.tie,
     owner: owner,
   );
@@ -2039,62 +2065,3 @@ List<Drawable> placeVoltas(
   close();
   return drawables;
 }
-
-/// The crescent from [from] to [to], bulging to [side].
-///
-/// The arc's rise grows with its length up to [rise]. It is then raised
-/// until the middle half of the curve lies outside [clear], and clamped so
-/// its outer edge never passes [limit]. Both are a y in the points' space.
-/// [clear] is the inner edge of the room the bars under the curve reserved,
-/// and [limit] its outer edge.
-CurveDraw curveBetween(
-  SpPoint from,
-  SpPoint to, {
-  required Side side,
-  required double rise,
-  required double clear,
-  required double limit,
-  required double endThickness,
-  required double midThickness,
-  required InkRole ink,
-  required Owner owner,
-  bool dashed = false,
-}) {
-  final s = side == Side.above ? -1.0 : 1.0;
-  double o(double y) => s * y;
-  final allowance = (midThickness + endThickness) / 2;
-  final span = (to.x - from.x).abs();
-  double base(double t) {
-    final u = 1 - t;
-    return (u * u * u + 3 * u * u * t) * from.y +
-        (3 * u * t * t + t * t * t) * to.y;
-  }
-
-  final d0 = math.min(rise, span / 4) / _pull(0.5);
-  final dClear = math.max(
-    0,
-    (o(clear) + allowance - math.min(o(base(0.25)), o(base(0.75)))) /
-        _pull(0.25),
-  );
-  final dMax = math.max(
-    0,
-    (o(limit) - allowance - math.max(o(from.y), o(to.y))) / _pull(0.5),
-  );
-  final d = math.min(math.max(d0, dClear), dMax);
-  return CurveDraw(
-    start: from,
-    control1: SpPoint(from.x + (to.x - from.x) / 4, from.y + s * d),
-    control2: SpPoint(from.x + 3 * (to.x - from.x) / 4, to.y + s * d),
-    end: to,
-    endThickness: endThickness,
-    midThickness: midThickness,
-    ink: ink,
-    dashed: dashed,
-    owner: owner,
-  );
-}
-
-/// How far the curve at [t] moves when both control points move one unit,
-/// `3t(1 - t)`. It peaks at the middle and is least over the middle half at
-/// its ends.
-double _pull(double t) => 3 * t * (1 - t);
