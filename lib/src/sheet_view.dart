@@ -659,11 +659,7 @@ class _SheetViewState extends State<SheetView> {
     if (oldWidget.tapGrid != widget.tapGrid) {
       // The controller's listeners may rebuild, which a build does not
       // allow.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _moved();
-        }
-      });
+      _afterFrame(_moved);
     }
     if (widget.onHold == null && widget.onRelease == null) {
       _held = null;
@@ -671,15 +667,19 @@ class _SheetViewState extends State<SheetView> {
     final cursor = widget.cursor;
     if (widget.followCursor && cursor != null && cursor != oldWidget.cursor) {
       // The cursor may be in a bar this build lays out for the first time.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _scroller.scrollTo(cursor.at.measure, toTop: false);
-        }
-      });
+      _afterFrame(() => _scroller.scrollTo(cursor.at.measure, toTop: false));
     }
   }
 
   void _rebuild() => setState(() {});
+
+  /// Runs [then] after this frame, if the view is still mounted then.
+  void _afterFrame(VoidCallback then) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          then();
+        }
+      });
 
   /// Flutter reports every font registered at run time here, a `FontLoader`
   /// load included, whoever loaded it. A burst of registrations is handled
@@ -689,11 +689,9 @@ class _SheetViewState extends State<SheetView> {
       return;
     }
     _fontsChanged = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _afterFrame(() {
       _fontsChanged = false;
-      if (mounted) {
-        _afterFontsChanged();
-      }
+      _afterFontsChanged();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -898,10 +896,7 @@ class _SheetViewState extends State<SheetView> {
       // moved without a notification. A scroll the view is animating looks
       // again then, because this frame may have moved its system, resized
       // the view or moved the offset under the animation.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
+      _afterFrame(() {
         _scroller.afterLayout();
         if (relaid || _scroller.movedSilently) {
           _scroller.heard();
