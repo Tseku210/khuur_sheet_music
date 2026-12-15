@@ -1,7 +1,7 @@
 part of 'session.dart';
 
 final class _LaneWrite {
-  const _LaneWrite(this.score, this.end, this.first, this.last, this.events);
+  const _LaneWrite(this.score, this.end, this.first, this.events);
 
   final Score score;
 
@@ -9,9 +9,8 @@ final class _LaneWrite {
   /// a barline, or the end of the last bar when it ends the score.
   final VoicePoint end;
 
-  /// The first and last events written.
+  /// The first event written.
   final EventRef first;
-  final EventRef last;
 
   /// Every event written, with the later pieces of one split at a barline.
   final Set<EventId> events;
@@ -59,7 +58,6 @@ _LaneWrite _overwrite(
   }
 
   EventRef? first;
-  EventRef? last;
   final events = <EventId>{};
   void placed(Iterable<Content> parts) {
     final written = {
@@ -69,7 +67,6 @@ _LaneWrite _overwrite(
     events.addAll(written);
     final timed = lane.events(i).where((e) => written.contains(e.event.id));
     first ??= timed.first.ref;
-    last = timed.last.ref;
     o = timed.last.onset + timed.last.duration;
   }
 
@@ -159,7 +156,6 @@ _LaneWrite _overwrite(
           : ScorePoint(lane.columns[i].id, o),
     ),
     first!,
-    last!,
     events,
   );
 }
