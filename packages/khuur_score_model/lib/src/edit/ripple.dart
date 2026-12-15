@@ -455,7 +455,6 @@ _Rippled _ripple(
   final (a, b) = _sectionAround(score, bar);
   final old = [for (var i = a; i < b; i++) score.measures[i]];
   final first = old.first;
-  final closing = old.last;
   final length = first.length;
   final origin = length * Fraction(bar - a);
   final next = b < score.measures.length ? score.measures[b] : null;
@@ -574,7 +573,6 @@ _Rippled _ripple(
   final grown = count > old.length;
   final bars = _rippledBars(
     old,
-    closing,
     cut,
     count,
     ids,
@@ -786,15 +784,13 @@ _Rippled _ripple(
   return (count, voices);
 }
 
-/// The [count] bars of a rippled section that held [old], with [untied] in
-/// place of its last bar and [cut] the new bars of each staff the ripple
-/// moved. A bar whose staves did not change is kept as it was, and bars past
+/// The [count] bars of a rippled section that held [old], with [cut] the new
+/// bars of each staff the ripple moved. A bar whose staves did not change is kept as it was, and bars past
 /// the old section are new, the last of them taking the section's closing
 /// barline, repeat end and closing navigation. A staff bar that [unsigned]
 /// names loses its measure-repeat sign.
 List<MeasureColumn> _rippledBars(
   List<MeasureColumn> old,
-  MeasureColumn untied,
   Map<StaffId, List<StaffMeasure>> cut,
   int count,
   _Ids ids, {
@@ -809,11 +805,7 @@ List<MeasureColumn> _rippledBars(
       for (final bar in bars) ..._eventIds(bar),
   };
   MeasureColumn column(int k) {
-    final base = k < old.length - 1
-        ? old[k]
-        : k == old.length - 1
-        ? untied
-        : null;
+    final base = k < old.length ? old[k] : null;
     final staves = [
       for (final s in first.staves)
         if (!cut.containsKey(s.staff))
