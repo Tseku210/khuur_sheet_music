@@ -711,10 +711,7 @@ final class _Export {
           'normal-notes',
           '${enclosing.fold(1, (n, t) => n * t.ratio.normal)}',
         ),
-        if (unit != value) ...[
-          _text('normal-type', typeName(unit.base)),
-          for (var i = 0; i < unit.dots; i++) _el('normal-dot'),
-        ],
+        if (unit != value) ..._value('normal-type', 'normal-dot', unit),
       ]);
     }
 
@@ -801,7 +798,7 @@ final class _Export {
               ...head(note),
               ?instrument(note),
               _text('voice', number),
-              ..._type(grace.value),
+              ..._value('type', 'dot', grace.value),
               ?_accidental(staff.accidentals[note.id]),
               ?_notehead(staff.headOf(note)),
               ?_staff(staff, k),
@@ -820,7 +817,7 @@ final class _Export {
             if (note.tie) _el('tie', const [], {'type': 'start'}),
             ?instrument(note),
             _text('voice', number),
-            ..._type(chord.value),
+            ..._value('type', 'dot', chord.value),
             ?_accidental(staff.accidentals[note.id]),
             ?modification(timed, chord.value),
             if (chord.stem != StemDirection.auto)
@@ -842,7 +839,7 @@ final class _Export {
             _el('rest'),
             _duration(timed.duration),
             _text('voice', number),
-            ..._type(rest.value),
+            ..._value('type', 'dot', rest.value),
             ?modification(timed, rest.value),
             ?_staff(staff, k),
             ?notations(rest, first: true),
@@ -1138,8 +1135,7 @@ XmlElement _tempo(TempoMark mark, XmlElement? staff) {
       _el(
         'metronome',
         [
-          _text('beat-unit', typeName(beat.base)),
-          for (var i = 0; i < beat.dots; i++) _el('beat-unit-dot'),
+          ..._value('beat-unit', 'beat-unit-dot', beat),
           _text('per-minute', bpm),
         ],
         {'print-object': mark.showMetronome ? null : 'no'},
@@ -1293,9 +1289,11 @@ List<XmlElement> _spelled(String prefix, Step step, Alter alter) => [
     _text('${prefix}alter', _number(alter.quarterTones / 2)),
 ];
 
-List<XmlElement> _type(NoteValue value) => [
-  _text('type', typeName(value.base)),
-  for (var i = 0; i < value.dots; i++) _el('dot'),
+/// The [type] element naming [value]'s base, then one [dot] element for
+/// each of its dots.
+List<XmlElement> _value(String type, String dot, NoteValue value) => [
+  _text(type, typeName(value.base)),
+  for (var i = 0; i < value.dots; i++) _el(dot),
 ];
 
 XmlElement? _accidental(AccidentalMark? mark) => mark == null
@@ -1315,20 +1313,16 @@ XmlElement _tuplet(TupletView view, {required bool start}) {
   if (!start) {
     return _el('tuplet', const [], {'type': 'stop', 'number': number});
   }
-  List<XmlElement> unit() => [
-    _text('tuplet-type', typeName(tuplet.unit.base)),
-    for (var i = 0; i < tuplet.unit.dots; i++) _el('tuplet-dot'),
-  ];
   return _el(
     'tuplet',
     [
       _el('tuplet-actual', [
         _text('tuplet-number', '${tuplet.ratio.actual}'),
-        ...unit(),
+        ..._value('tuplet-type', 'tuplet-dot', tuplet.unit),
       ]),
       _el('tuplet-normal', [
         _text('tuplet-number', '${tuplet.ratio.normal}'),
-        ...unit(),
+        ..._value('tuplet-type', 'tuplet-dot', tuplet.unit),
       ]),
     ],
     {
