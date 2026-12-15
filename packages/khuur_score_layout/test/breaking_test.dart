@@ -103,7 +103,7 @@ List<int> startsOf(Breaks breaks) => [
 double springsOf(SystemPlan plan) => [
   for (final unit in plan.key.units)
     for (final slice in unit.slices)
-      math.max(slice.rod, slice.ideal * plan.stretch),
+      math.max(slice.rod, slice.ideal * plan.fit.stretch),
 ].fold(0, (sum, width) => sum + width);
 
 /// Where the system of [plan] ends at its stretch.
@@ -366,7 +366,7 @@ void main() {
       expect(again.widths, twelve[7].widths);
       expect(identical(resumed.starts, previous.starts), isTrue);
       expect(resumed.plans[2], isNot(same(previous.plans[2])));
-      expect(resumed.plans[2].stretch, previous.plans[2].stretch);
+      expect(resumed.plans[2].fit.stretch, previous.plans[2].fit.stretch);
       for (final system in [0, 1, 3]) {
         expect(
           resumed.plans[system],
@@ -396,7 +396,10 @@ void main() {
       expect(startsOf(resumed), [0, 3, 6, 9]);
       expect(identical(resumed.starts, previous.starts), isFalse);
       expect(resumed.plans[0], same(previous.plans[0]));
-      expect(resumed.plans[1].stretch, lessThan(previous.plans[1].stretch));
+      expect(
+        resumed.plans[1].fit.stretch,
+        lessThan(previous.plans[1].fit.stretch),
+      );
       expect(resumed.plans[2], same(previous.plans[2]));
       expect(resumed.plans[3], same(previous.plans[3]));
     });
@@ -641,9 +644,12 @@ void main() {
       for (final (index, plan) in breaks.plans.indexed) {
         expect(endOf(plan), closeTo(sheet, 1e-9), reason: 'system $index');
         expect(plan.width, sheet);
-        expect(plan.stretch, greaterThan(1));
+        expect(plan.fit.stretch, greaterThan(1));
       }
-      expect(breaks.plans[0].stretch, lessThan(breaks.plans[1].stretch));
+      expect(
+        breaks.plans[0].fit.stretch,
+        lessThan(breaks.plans[1].fit.stretch),
+      );
     });
 
     test('a signature inside a system takes its room from the springs', () {
@@ -680,7 +686,7 @@ void main() {
       expect(startsOf(breaks), [0, 3]);
       expect(breaks.plans[0].key.last, isFalse);
       expect(breaks.plans[1].key.last, isTrue);
-      expect(breaks.plans[1].stretch, 1);
+      expect(breaks.plans[1].fit.stretch, 1);
       expect(endOf(breaks.plans[1]), lessThan(sheet * 0.75));
     });
 
@@ -703,8 +709,8 @@ void main() {
       final under = filling(0.74);
       final over = filling(0.76);
 
-      expect(loose.stretch, 1);
-      expect(under.stretch, 1);
+      expect(loose.fit.stretch, 1);
+      expect(under.fit.stretch, 1);
       expect(endOf(under), closeTo(0.74 * wide, 1e-9));
       expect(endOf(over), closeTo(wide, 1e-9));
     });
@@ -735,7 +741,7 @@ void main() {
         final to = index + 1 < starts.length
             ? starts[index + 1] - 1
             : twelve.length - 1;
-        expect(plan.stretch, 1, reason: 'system $index');
+        expect(plan.fit.stretch, 1, reason: 'system $index');
         expect(
           endOf(plan),
           closeTo(naturalOf(breaks.units, starts[index], to), 1e-9),

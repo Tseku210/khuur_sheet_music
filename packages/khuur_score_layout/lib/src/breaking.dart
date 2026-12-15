@@ -321,10 +321,6 @@ final class SystemPlan {
   /// How the system's slices take their room.
   final Fit fit;
 
-  /// The one factor every spring of the system is scaled by. 0 when the
-  /// system is squeezed.
-  double get stretch => fit.stretch;
-
   /// The visible staves, top to bottom.
   final List<PlannedStaff> staves;
 

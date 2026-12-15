@@ -1110,7 +1110,7 @@ void main() {
       expect(fresh.starts, before.starts);
       for (var i = 0; i < 6; i++) {
         expect(resumed.plans[i].key, fresh.plans[i].key, reason: 'system $i');
-        expect(resumed.plans[i].stretch, fresh.plans[i].stretch);
+        expect(resumed.plans[i].fit.stretch, fresh.plans[i].fit.stretch);
         expect(resumed.plans[i].staffTops, fresh.plans[i].staffTops);
         expect(resumed.plans[i].height, fresh.plans[i].height);
         expect(
