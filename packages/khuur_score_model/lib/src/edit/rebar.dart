@@ -191,10 +191,7 @@ _Section _rebar(
         stream.staff,
         stream.slot,
         _cut(
-          [
-            for (final (item, origin) in stream.items)
-              (item: item, span: item.span, origin: origin),
-          ],
+          stream.items,
           count,
           meter,
           ids,
@@ -394,19 +391,19 @@ final class _Stream {
     for (final column in bars) {
       final voice = column.staff(staff).voice(slot);
       for (final item in voice?.items ?? <VoiceItem>[Gap(column.length)]) {
-        items.add((item, column.id));
+        items.add((item: item, span: item.span, origin: column.id));
       }
     }
-    while (items.isNotEmpty && _elastic(items.last.$1)) {
+    while (items.isNotEmpty && _elastic(items.last.item)) {
       items.removeLast();
     }
   }
 
   final StaffId staff;
   final VoiceSlot slot;
-  final List<(VoiceItem, MeasureId)> items = [];
+  final List<_Placed> items = [];
 
-  late final Length length = Length.sum(items.map((entry) => entry.$1.span));
+  late final Length length = Length.sum(items.map((placed) => placed.span));
 }
 
 /// Whether a re-bar may drop [item] from the end of a section: a gap or a

@@ -63,9 +63,9 @@ final class PlaybackCompiler {
     final column = measures[index];
     final own = _fragmentOf(column);
     final from = <StaffId, MeasureColumn>{
-      for (final (k, staff) in column.staves.indexed)
-        if (signs.played(index, k) case final bar when bar != index)
-          staff.staff: measures[bar],
+      for (final StaffMeasure(:staff) in column.staves)
+        if (signs.played(index, staff) case final bar when bar != index)
+          staff: measures[bar],
     };
     if (from.isEmpty) {
       return own;
@@ -121,7 +121,7 @@ final class PlaybackCompiler {
       return null;
     }
     final end = onset + duration;
-    _Chord? graced(Iterable<_Chord> chords, Moment at) {
+    (int, _Chord)? graced(int window, Iterable<_Chord> chords, Moment at) {
       final next = chords
           .where(
             (c) =>
@@ -131,27 +131,22 @@ final class PlaybackCompiler {
           )
           .firstOrNull;
       final graces = next?.event.graces ?? const Seq<GraceChord>.empty();
-      final leans =
-          graces.length == 1 && graces.single.kind == GraceKind.appoggiatura;
-      return graces.isEmpty || leans ? null : next;
+      return next == null || graces.isEmpty || _leans(graces)
+          ? null
+          : (window, next);
     }
 
     if (end != Moment.zero + measures[windows[k].index].length) {
-      return switch (graced(heard, end)) {
-        final next? => (k, next),
-        null => null,
-      };
+      return graced(k, heard, end);
     }
     if (k + 1 == windows.length || windows[k + 1].from != Moment.zero) {
       return null;
     }
-    return switch (graced(
+    return graced(
+      k + 1,
       _played(measures, signs, windows[k + 1].index).chords,
       Moment.zero,
-    )) {
-      final next? => (k + 1, next),
-      null => null,
-    };
+    );
   }
 
   /// Compiles [score] into a script, playing what [options] asks.
@@ -230,9 +225,7 @@ final class PlaybackCompiler {
       );
       timeline.add(bar);
       for (final (setup: _, :swell, :staves) in channels) {
-        if (swell != null) {
-          swell.sample(bar, measures, signs, index, staves, time);
-        }
+        swell?.sample(bar, measures, signs, index, staves, time);
       }
       (int, Moment) tiedOn(Moment end) =>
           end == Moment.zero + column.length ? (k + 1, Moment.zero) : (k, end);
@@ -275,19 +268,11 @@ final class PlaybackCompiler {
           );
       // The tie into this window waits, from the bar before, in the lane
       // of its own voice. It moves to the voice it lands in.
-      VoiceSlot landsAtStart(
-        StaffId staff,
-        VoiceSlot voice,
-        Tone tone,
-        bool Function(VoiceSlot slot) tiedInVoice,
-      ) => landsIn(staff, voice, tone, Moment.zero, tiedInVoice);
-      _landAcrossVoices(ties, (tie) => tie.$2, (k, Moment.zero), landsAtStart);
-      _landAcrossVoices(
-        trilledTies,
-        (tie) => tie.$1,
-        (k, Moment.zero),
-        landsAtStart,
-      );
+      _landAcrossVoices(ties, (tie) => tie.$2, (k, Moment.zero), landsIn);
+      _landAcrossVoices(trilledTies, (tie) => tie.$1, (
+        k,
+        Moment.zero,
+      ), landsIn);
       // The lane a tie from [voice] that goes on at [on] waits in.
       (StaffId, VoiceSlot, Tone) laneOn(
         StaffId staff,
@@ -444,6 +429,9 @@ typedef _Heard = ({ChannelSetup setup, _Swell? swell, List<StaffId> staves});
 final class _Signs {
   _Signs(Score score, this._time)
     : _measures = score.measures,
+      _staffIndex = {
+        for (final (k, staff) in score.staves.indexed) staff.id: k,
+      },
       _played = [
         for (final (k, _) in score.staves.indexed)
           playedBars(score.measures, k),
@@ -451,6 +439,9 @@ final class _Signs {
 
   final Seq<MeasureColumn> _measures;
   final _Timeline _time;
+
+  /// The index of each staff in every bar's staves.
+  final Map<StaffId, int> _staffIndex;
 
   /// [playedBars] by staff index.
   final List<List<int>> _played;
@@ -461,14 +452,13 @@ final class _Signs {
     for (var k = 0; k < _played.length; k++) _runStartsOn(k),
   ];
 
-  /// The bar whose notes the staff at index [k] of bar [bar] plays.
-  int played(int bar, int k) => _played[k][bar];
+  /// The bar whose notes [staff] plays in bar [bar].
+  int played(int bar, StaffId staff) => _played[_staffIndex[staff]!][bar];
 
   /// Where the run of bars under measure-repeat signs on [staff] that ends
   /// with bar [index] starts.
   Moment runFrom(int index, StaffId staff) {
-    final k = _measures[index].staves.indexWhere((s) => s.staff == staff);
-    return Moment.zero + _time.startOf(_runStarts[k][index]);
+    return Moment.zero + _time.startOf(_runStarts[_staffIndex[staff]!][index]);
   }
 
   List<int> _runStartsOn(int k) {
@@ -640,8 +630,7 @@ final class _Swell {
     final own = time.startOf(index);
     final column = measures[index];
     final sources = {
-      for (final staff in staves)
-        signs.played(index, column.staves.indexWhere((s) => s.staff == staff)),
+      for (final staff in staves) signs.played(index, staff),
     };
     if (sources.length != 1 || sources.single == index) {
       _stretch(bar, own, bar.from, bar.to);
@@ -861,12 +850,6 @@ final class PlaybackScript {
       .skip(_partition(_notes.length, (i) => _notes[i].start >= from))
       .takeWhile((note) => note.start < to);
 
-  /// The bar playing at [seconds], or null outside `[0, totalSeconds)`.
-  _Bar? _playing(double seconds) => switch (_playingIndex(seconds)) {
-    final at? => _timeline[at],
-    null => null,
-  };
-
   /// The index in [_timeline] of the bar playing at [seconds], or null
   /// outside `[0, totalSeconds)`.
   int? _playingIndex(double seconds) {
@@ -885,10 +868,11 @@ final class PlaybackScript {
   /// the reader keeps their place through it. The result includes events
   /// on hidden staves, because a hidden part plays.
   List<EventRef> playingAt(double seconds) {
-    final bar = _playing(seconds);
-    if (bar == null) {
+    final at = _playingIndex(seconds);
+    if (at == null) {
       return const [];
     }
+    final bar = _timeline[at];
     final voices = <(StaffId, VoiceSlot)>{};
     return [
       for (final TimedEvent(:onset, :duration, :voice, :ref) in bar.playing)
@@ -1311,8 +1295,8 @@ List<_Chord> _inTimeOrder(List<_Chord> chords) {
 }
 
 /// Moves each tie of [waiting] that [goesOn] at [at] to the lane of the voice
-/// it lands in there, by [landsIn], which is told whether a voice's own tie
-/// lands on its head.
+/// it lands in there, by [landsIn], which is told the moment of [at] and
+/// whether a voice's own tie lands on its head.
 void _landAcrossVoices<T>(
   Map<(StaffId, VoiceSlot, Tone), T> waiting,
   (int, Moment) Function(T tie) goesOn,
@@ -1321,6 +1305,7 @@ void _landAcrossVoices<T>(
     StaffId staff,
     VoiceSlot voice,
     Tone tone,
+    Moment at,
     bool Function(VoiceSlot slot) tiedInVoice,
   )
   landsIn,
@@ -1339,6 +1324,7 @@ void _landAcrossVoices<T>(
       staff,
       voice,
       tone,
+      at.$2,
       (slot) => arriving.contains((staff, slot, tone)),
     );
     if (lands != voice) {

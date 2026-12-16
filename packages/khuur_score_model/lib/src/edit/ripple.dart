@@ -49,7 +49,7 @@ List<StaffId> _rippledStaves(Score score, StaffId staff, Ripple ripple) =>
     };
 
 /// Enters [event] at [at], pushing the later music that [ripple] moves by
-/// the time the rests at [at] cannot give it.
+/// the time the rests at [at] cannot give it. [Ripple.none] pushes nothing.
 _Result _enterRippled(
   Score score,
   VoicePoint at,
@@ -60,6 +60,9 @@ _Result _enterRippled(
   required bool appendBar,
   required EditSession session,
 }) {
+  if (ripple == Ripple.none) {
+    return _enter(score, at, event, ids, overfill, appendBar: appendBar);
+  }
   if (!score.contains(at.at.measure) ||
       !score.staves.any((staff) => staff.id == at.staff)) {
     throw _Refuse(StaleReference(at));
@@ -452,7 +455,6 @@ _Rippled _ripple(
   final (a, b) = _sectionAround(score, bar);
   final old = [for (var i = a; i < b; i++) score.measures[i]];
   final first = old.first;
-  final closing = old.last;
   final length = first.length;
   final origin = length * Fraction(bar - a);
   final next = b < score.measures.length ? score.measures[b] : null;
@@ -469,10 +471,7 @@ _Rippled _ripple(
     for (final s in first.staves)
       if (moving.contains(s.staff))
         for (final slot in VoiceSlot.values)
-          (s.staff, slot): [
-            for (final (item, from) in _Stream(old, s.staff, slot).items)
-              (item: item, span: item.span, origin: from),
-          ],
+          (s.staff, slot): _Stream(old, s.staff, slot).items,
   };
   var placed = shift.from(origin);
   final starts = {for (final staff in moving) staff: <Length>[]};
@@ -571,7 +570,6 @@ _Rippled _ripple(
   final grown = count > old.length;
   final bars = _rippledBars(
     old,
-    closing,
     cut,
     count,
     ids,
@@ -783,15 +781,13 @@ _Rippled _ripple(
   return (count, voices);
 }
 
-/// The [count] bars of a rippled section that held [old], with [untied] in
-/// place of its last bar and [cut] the new bars of each staff the ripple
-/// moved. A bar whose staves did not change is kept as it was, and bars past
+/// The [count] bars of a rippled section that held [old], with [cut] the new
+/// bars of each staff the ripple moved. A bar whose staves did not change is kept as it was, and bars past
 /// the old section are new, the last of them taking the section's closing
 /// barline, repeat end and closing navigation. A staff bar that [unsigned]
 /// names loses its measure-repeat sign.
 List<MeasureColumn> _rippledBars(
   List<MeasureColumn> old,
-  MeasureColumn untied,
   Map<StaffId, List<StaffMeasure>> cut,
   int count,
   _Ids ids, {
@@ -806,11 +802,7 @@ List<MeasureColumn> _rippledBars(
       for (final bar in bars) ..._eventIds(bar),
   };
   MeasureColumn column(int k) {
-    final base = k < old.length - 1
-        ? old[k]
-        : k == old.length - 1
-        ? untied
-        : null;
+    final base = k < old.length ? old[k] : null;
     final staves = [
       for (final s in first.staves)
         if (!cut.containsKey(s.staff))
@@ -962,20 +954,9 @@ _Placed _tail(
   final item = switch (placed.item) {
     Gap() => Gap(span),
     MeasureRest() => MeasureRest(id: ids.event(), span: span),
-    final ChordEvent chord => _piece(
-      chord,
-      chord.value,
-      ids,
-      first: false,
-      tied: false,
-    ),
-    final RestEvent rest => _piece(
-      rest,
-      rest.value,
-      ids,
-      first: false,
-      tied: false,
-    ),
+    final Event event &&
+        (ChordEvent(:final value) || RestEvent(:final value)) =>
+      _piece(event, value, ids, first: false, tied: false),
     Tuplet() => throw StateError('a tuplet is never cut'),
   };
   if ((placed.item, item) case (ChordEvent(:final id), final Event piece)) {

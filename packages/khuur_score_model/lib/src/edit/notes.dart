@@ -4,12 +4,6 @@ part of 'session.dart';
 // [RemoveNote] when it clears a tie from the bar before. An edit that
 // changes nothing returns the same score.
 
-_Result _setNoteTone(Score score, NoteRef note, Tone tone) {
-  final head = _targetHead(score, note);
-  _checkTone(score, _staffOf(score, note.event, head.timed), tone);
-  return _Result(_setTone(score, head, tone));
-}
-
 /// The staff that [timed], the event [ref] resolved to, is on. A ref
 /// resolves by its id alone, so the staff it names can be another one.
 /// Refused when the score no longer has the staff it names.
@@ -136,13 +130,10 @@ _Result _setArticulation(
   );
 }
 
-_Result _setOrnament(Score score, EventRef event, Ornament? ornament) {
-  final timed = _target(score, event);
-  return _changeEvent(
-    score,
-    timed,
-    _chordOnly(
-      timed.event,
+_Result _setOrnament(Score score, EventRef event, Ornament? ornament) =>
+    _changeChord(
+      score,
+      event,
       clears: ornament == null,
       change: (chord) => chord.ornament == ornament
           ? chord
@@ -151,69 +142,44 @@ _Result _setOrnament(Score score, EventRef event, Ornament? ornament) {
               ornamentAbove: () => null,
               ornamentBelow: () => null,
             ),
-    ),
-  );
-}
+    );
 
 _Result _setTremolo(Score score, EventRef event, int strokes) {
   if (strokes < 0 || strokes > 4) {
     throw const _Refuse(InvalidValue('tremolo strokes are 0 to 4'));
   }
-  final timed = _target(score, event);
-  return _changeEvent(
+  return _changeChord(
     score,
-    timed,
-    _chordOnly(
-      timed.event,
-      clears: strokes == 0,
-      change: (chord) =>
-          chord.tremolo == strokes ? chord : chord.copyWith(tremolo: strokes),
-    ),
+    event,
+    clears: strokes == 0,
+    change: (chord) =>
+        chord.tremolo == strokes ? chord : chord.copyWith(tremolo: strokes),
   );
 }
 
-_Result _removeGraces(Score score, EventRef event) {
-  final timed = _target(score, event);
-  return _changeEvent(
-    score,
-    timed,
-    _chordOnly(
-      timed.event,
-      clears: true,
-      change: (chord) => chord.graces.isEmpty
-          ? chord
-          : chord.copyWith(graces: const Seq<GraceChord>.empty()),
-    ),
-  );
-}
+_Result _removeGraces(Score score, EventRef event) => _changeChord(
+  score,
+  event,
+  clears: true,
+  change: (chord) => chord.graces.isEmpty
+      ? chord
+      : chord.copyWith(graces: const Seq<GraceChord>.empty()),
+);
 
-_Result _setBowing(Score score, EventRef event, Bowing? bowing) {
-  final timed = _target(score, event);
-  return _changeEvent(
-    score,
-    timed,
-    _chordOnly(
-      timed.event,
-      clears: bowing == null,
-      change: (chord) =>
-          chord.bowing == bowing ? chord : chord.copyWith(bowing: () => bowing),
-    ),
-  );
-}
+_Result _setBowing(Score score, EventRef event, Bowing? bowing) => _changeChord(
+  score,
+  event,
+  clears: bowing == null,
+  change: (chord) =>
+      chord.bowing == bowing ? chord : chord.copyWith(bowing: () => bowing),
+);
 
-_Result _setBeam(Score score, EventRef event, BeamMode mode) {
-  final timed = _target(score, event);
-  return _changeEvent(
-    score,
-    timed,
-    _chordOnly(
-      timed.event,
-      clears: mode == BeamMode.auto,
-      change: (chord) =>
-          chord.beam == mode ? chord : chord.copyWith(beam: mode),
-    ),
-  );
-}
+_Result _setBeam(Score score, EventRef event, BeamMode mode) => _changeChord(
+  score,
+  event,
+  clears: mode == BeamMode.auto,
+  change: (chord) => chord.beam == mode ? chord : chord.copyWith(beam: mode),
+);
 
 _Result _setLyric(Score score, EventRef event, int verse, Lyric? lyric) {
   if (verse < 1 || (lyric != null && lyric.verse != verse)) {
@@ -221,15 +187,26 @@ _Result _setLyric(Score score, EventRef event, int verse, Lyric? lyric) {
       InvalidValue('a lyric is set in its own verse, counted from 1'),
     );
   }
+  return _changeChord(
+    score,
+    event,
+    clears: lyric == null,
+    change: (chord) => _withLyric(chord, verse, lyric),
+  );
+}
+
+/// [change] applied to the chord at [event], as [_chordOnly] applies it.
+_Result _changeChord(
+  Score score,
+  EventRef event, {
+  required bool clears,
+  required Event Function(ChordEvent chord) change,
+}) {
   final timed = _target(score, event);
   return _changeEvent(
     score,
     timed,
-    _chordOnly(
-      timed.event,
-      clears: lyric == null,
-      change: (chord) => _withLyric(chord, verse, lyric),
-    ),
+    _chordOnly(timed.event, clears: clears, change: change),
   );
 }
 
@@ -310,19 +287,16 @@ Score _removeNote(Score score, _Head head) {
             chord.notes.indexWhere((n) => n.id == note.id),
           ),
         )
-      : RestEvent(
-          id: chord.id,
-          value: chord.value,
-          articulations: Set.unmodifiable(
-            chord.articulations.intersection(restMarks),
-          ),
-        );
+      : _restFor(chord);
   return _replace(score, timed, left);
 }
 
-/// Moves [head] and every head tied to it to [tone], keeping each chord in
-/// tone order. Refused when a chord in the chain already has [tone].
-Score _setTone(Score score, _Head head, Tone tone) {
+/// Moves the head [ref] names and every head tied to it to [tone], keeping
+/// each chord in tone order. Refused when a chord in the chain already has
+/// [tone].
+Score _setTone(Score score, NoteRef ref, Tone tone) {
+  final head = _targetHead(score, ref);
+  _checkTone(score, _staffOf(score, ref.event, head.timed), tone);
   if (head.note.tone == tone) {
     return score;
   }

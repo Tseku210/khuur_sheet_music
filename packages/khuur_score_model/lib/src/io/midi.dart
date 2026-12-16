@@ -58,10 +58,15 @@ Uint8List scoreToMidi(Score score) {
   for (final clock in barClocks(script)) {
     final downbeat = tempo.tickOf(_ticks(played));
     final column = score.column(clock.played.measure);
-    final signature = _TimeSignature.of(column.meter, clock.length);
+    final signature = _timeSignature(column.meter, clock.length);
     if (signature != null && signature != meter) {
       meter = signature;
-      conductor.meta(downbeat, 0x58, signature.bytes);
+      conductor.meta(downbeat, 0x58, [
+        signature.count,
+        signature.unit.bitLength - 1,
+        signature.clocks,
+        8,
+      ]);
     }
     if (column.key != key) {
       key = column.key;
@@ -264,40 +269,22 @@ double _seconds(int ticks, int micros) =>
 
 /// A time signature meta event: the bar as a count of a power-of-two unit,
 /// and the MIDI clocks of its beat.
-final class _TimeSignature {
-  const _TimeSignature(this.count, this.unit, this.clocks);
+typedef _TimeSignature = ({int count, int unit, int clocks});
 
-  /// [meter], or the [length] of a pickup or a cadenza bar in its unit or a
-  /// smaller one. Null when no power-of-two unit counts [length].
-  static _TimeSignature? of(Meter meter, Length length) {
-    final clocks = max(1, 96 * (meter.isCompound ? 3 : 1) ~/ meter.unit);
-    if (length == meter.length) {
-      return _TimeSignature(meter.numerator, meter.unit, clocks);
-    }
-    final Fraction(:numerator, :denominator) = length.wholeNotes;
-    if (denominator & (denominator - 1) != 0) {
-      return null;
-    }
-    final unit = max(denominator, meter.unit);
-    final count = numerator * unit ~/ denominator;
-    return count > 255 ? null : _TimeSignature(count, unit, clocks);
+/// [meter], or the [length] of a pickup or a cadenza bar in its unit or a
+/// smaller one. Null when no power-of-two unit counts [length].
+_TimeSignature? _timeSignature(Meter meter, Length length) {
+  final clocks = max(1, 96 * (meter.isCompound ? 3 : 1) ~/ meter.unit);
+  if (length == meter.length) {
+    return (count: meter.numerator, unit: meter.unit, clocks: clocks);
   }
-
-  final int count;
-  final int unit;
-  final int clocks;
-
-  List<int> get bytes => [count, unit.bitLength - 1, clocks, 8];
-
-  @override
-  bool operator ==(Object other) =>
-      other is _TimeSignature &&
-      other.count == count &&
-      other.unit == unit &&
-      other.clocks == clocks;
-
-  @override
-  int get hashCode => Object.hash(count, unit, clocks);
+  final Fraction(:numerator, :denominator) = length.wholeNotes;
+  if (denominator & (denominator - 1) != 0) {
+    return null;
+  }
+  final unit = max(denominator, meter.unit);
+  final count = numerator * unit ~/ denominator;
+  return count > 255 ? null : (count: count, unit: unit, clocks: clocks);
 }
 
 /// The order of events at one tick: a key is let go before it is struck

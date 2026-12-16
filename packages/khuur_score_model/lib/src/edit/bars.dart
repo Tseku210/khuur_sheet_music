@@ -3,31 +3,6 @@ part of 'session.dart';
 // Each edit here resolves its bars before changing anything, so a stale id
 // is refused. An edit that changes nothing returns the same score.
 
-_Result _insertMeasuresBefore(
-  Score score,
-  MeasureId? before,
-  int count,
-  _Ids ids,
-) {
-  if (count < 1) {
-    throw const _Refuse(InvalidValue('a bar count is 1 or more'));
-  }
-  final index = before == null
-      ? score.measures.length
-      : _barIndex(score, before);
-  return _Result(_insertMeasures(score, index, count, ids));
-}
-
-_Result _deleteMeasuresBetween(
-  Score score,
-  MeasureId first,
-  MeasureId last,
-  _Ids ids,
-) {
-  final (start, end) = _barSpan(score, first, last);
-  return _Result(_deleteMeasures(score, start, end, ids));
-}
-
 _Result _setBarline(Score score, MeasureId measure, Barline barline) =>
     _changeBars(
       score,
@@ -180,10 +155,17 @@ bool _same<T>(Iterable<T> a, Iterable<T> b) =>
       a.length,
     ).every((k) => a.elementAt(k) == b.elementAt(k));
 
-/// [score] with [count] empty bars at [index]. They carry on the meter,
-/// key and clefs of the bar before, or the opening ones of the first bar
-/// when [index] is 0, and join an ending both neighbours share.
-Score _insertMeasures(Score score, int index, int count, _Ids ids) {
+/// [score] with [count] empty bars before the bar [before], or at the end
+/// when [before] is null. They carry on the meter, key and clefs of the bar
+/// before, or the opening ones of the first bar when they open the score,
+/// and join an ending both neighbours share.
+Score _insertMeasures(Score score, MeasureId? before, int count, _Ids ids) {
+  if (count < 1) {
+    throw const _Refuse(InvalidValue('a bar count is 1 or more'));
+  }
+  final index = before == null
+      ? score.measures.length
+      : _barIndex(score, before);
   final measures = score.measures;
   final like = measures[max(index - 1, 0)];
   final volta =
@@ -228,10 +210,16 @@ Score _insertMeasures(Score score, int index, int count, _Ids ids) {
   Seq(marks.where((mark) => mark.offset != Moment.zero)),
 );
 
-/// [score] without the bars from [start] up to [end]. Refused when no bar
-/// would be left. The bars left play at the tempo they played at, with the
-/// one exception [_keepTempoLines] names.
-Score _deleteMeasures(Score score, int start, int end, _Ids ids) {
+/// [score] without the bars [first] to [last], in either order. Refused
+/// when no bar would be left. The bars left play at the tempo they played
+/// at, with the one exception [_keepTempoLines] names.
+Score _deleteMeasures(
+  Score score,
+  MeasureId first,
+  MeasureId last,
+  _Ids ids,
+) {
+  final (start, end) = _barSpan(score, first, last);
   final measures = score.measures;
   if (start == 0 && end == measures.length) {
     throw const _Refuse(WouldEmptyScore());

@@ -109,9 +109,7 @@ final class SpannerEnds {
     if (first == null || last == null || lostNote != null) {
       return false;
     }
-    final bars =
-        _score.indexOf(last.ref.measure) - _score.indexOf(first.ref.measure);
-    final order = bars != 0 ? bars : last.onset.compareTo(first.onset);
+    final order = _order(last, first);
     return order < 0 || (order == 0 && kind is Glissando);
   }
 
@@ -154,7 +152,7 @@ final class SpannerEnds {
         final start = startsOn;
         if (timed != null &&
             timed.event is ChordEvent &&
-            (start == null || _startsAfter(timed, start))) {
+            (start == null || _order(timed, start) > 0)) {
           return timed;
         }
       default:
@@ -183,12 +181,12 @@ final class SpannerEnds {
     return one;
   }
 
-  bool _startsAfter(TimedEvent event, TimedEvent other) =>
-      _score.compare(
-        ScorePoint(event.ref.measure, event.onset),
-        ScorePoint(other.ref.measure, other.onset),
-      ) >
-      0;
+  /// Orders [a] and [b] by where they start in the score, as
+  /// [Score.compare] orders points.
+  int _order(TimedEvent a, TimedEvent b) => _score.compare(
+    ScorePoint(a.ref.measure, a.onset),
+    ScorePoint(b.ref.measure, b.onset),
+  );
 
   /// Whether [held], or an event it is tied from, starts before [start],
   /// or with it when [orWith]. Not when [start] is itself one of those
@@ -198,13 +196,11 @@ final class SpannerEnds {
     TimedEvent start, {
     required bool orWith,
   }) {
-    final bar = _score.indexOf(start.ref.measure);
     for (TimedEvent? part = held; part != null; part = _tiedFrom(part)) {
       if (part.ref == start.ref) {
         return false;
       }
-      final bars = _score.indexOf(part.ref.measure) - bar;
-      final order = bars != 0 ? bars : part.onset.compareTo(start.onset);
+      final order = _order(part, start);
       if (order < 0 || (order == 0 && orWith)) {
         return true;
       }

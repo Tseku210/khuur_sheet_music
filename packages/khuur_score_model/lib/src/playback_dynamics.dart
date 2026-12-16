@@ -160,13 +160,22 @@ final class _Loudness {
     if (_strikes[position] case final strike?) {
       return strike.velocity.toDouble();
     }
-    final started = _partition(_ramps.length, (i) => _ramps[i].from > position);
-    for (var i = started - 1; i >= 0 && position < _rampReach[i]; i--) {
-      if (position < _ramps[i].to) {
-        return _ramps[i].at(position);
-      }
+    if (_rampAt(_ramps, position) case final ramp?) {
+      return ramp.at(position);
     }
     return _levelAt(_levels, position).velocity.toDouble();
+  }
+
+  /// The latest of [ramps] running at [position], or null. [ramps] is
+  /// [_ramps], some perhaps starting later, so [_rampReach] still bounds it.
+  _Ramp? _rampAt(List<_Ramp> ramps, Moment position) {
+    final started = _partition(ramps.length, (i) => ramps[i].from > position);
+    for (var i = started - 1; i >= 0 && position < _rampReach[i]; i--) {
+      if (position < ramps[i].to) {
+        return ramps[i];
+      }
+    }
+    return null;
   }
 
   /// The first point of [from] to [to], both included, where a dynamic or
@@ -245,11 +254,8 @@ final class _Loudness {
               (Dynamic.p.velocity - Dynamic.fp.velocity) * step / _easeSteps;
         }
       }
-      final started = _partition(ramps.length, (i) => ramps[i].from > position);
-      for (var i = started - 1; i >= 0 && position < _rampReach[i]; i--) {
-        if (position < ramps[i].to) {
-          return ramps[i].stepAt(position);
-        }
+      if (_rampAt(ramps, position) case final ramp?) {
+        return ramp.stepAt(position);
       }
       return _levelAt(_levels, position).velocity.toDouble();
     }

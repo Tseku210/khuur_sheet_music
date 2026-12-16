@@ -237,30 +237,20 @@ Map<String, Object?> _note(Note note) => switch (note) {
 
 Map<String, Object?> _spanner(Spanner spanner) => {
   'id': spanner.id.value,
+  'kind': _kindName(spanner.kind),
   ...switch (spanner.kind) {
     Slur(:final dashed, :final endVoice, :final above) => {
-      'kind': _kindName(spanner.kind),
       if (dashed) 'dashed': true,
       if (endVoice != null) 'endVoice': endVoice.index + 1,
       'above': ?above,
     },
-    OctaveLine(:final shift) => {
-      'kind': _kindName(spanner.kind),
-      'shift': shift.name,
-    },
-    TempoLine(:final text, :final factor) => {
-      'kind': _kindName(spanner.kind),
-      'text': text,
-      'factor': factor,
-    },
+    OctaveLine(:final shift) => {'shift': shift.name},
+    TempoLine(:final text, :final factor) => {'text': text, 'factor': factor},
     Glissando(:final from, :final to) => {
-      'kind': _kindName(spanner.kind),
       'fromNote': ?from?.value,
       'toNote': ?to?.value,
     },
-    Hairpin() ||
-    TrillLine() ||
-    PedalLine() => {'kind': _kindName(spanner.kind)},
+    Hairpin() || TrillLine() || PedalLine() => const {},
   },
   'staff': spanner.staff.value,
   if (spanner.voice case final voice?) 'voice': voice.index + 1,

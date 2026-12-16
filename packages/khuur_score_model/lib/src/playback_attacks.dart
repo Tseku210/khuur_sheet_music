@@ -292,6 +292,10 @@ bool _endsOnMain(ChordEvent chord, Seq<GraceChord> graces) =>
       _ => true,
     };
 
+/// Whether [graces] are a lone appoggiatura, which leans on its own beat.
+bool _leans(Seq<GraceChord> graces) =>
+    graces.length == 1 && graces.single.kind == GraceKind.appoggiatura;
+
 /// The most time [graces] may take from a principal of [duration] in
 /// [meter], as MuseScore 4 plays them. A lone appoggiatura may lean on
 /// half its principal, or two thirds of one longer than an eighth in a
@@ -299,7 +303,7 @@ bool _endsOnMain(ChordEvent chord, Seq<GraceChord> graces) =>
 /// quick, a 64th each, and together at most half the principal. Graces
 /// written shorter than that take their written length.
 Length _graceTime(Seq<GraceChord> graces, Length duration, Meter meter) =>
-    graces.length == 1 && graces.single.kind == GraceKind.appoggiatura
+    _leans(graces)
     ? duration *
           (meter.isCompound && duration > NoteValue.eighth.length
               ? Fraction(2, 3)

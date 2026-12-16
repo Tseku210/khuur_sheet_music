@@ -274,12 +274,7 @@ final class _Export {
             _text('software', softwareName),
             _el('supports', const [], {'element': 'accidental', 'type': 'yes'}),
             _el('supports', const [], {'element': 'beam', 'type': 'yes'}),
-            _el('supports', const [], {
-              'element': 'tied',
-              'attribute': 'type',
-              'type': 'yes',
-              'value': 'let-ring',
-            }),
+            _el('supports', const [], letRingSupport),
             for (final attribute in ['new-page', 'new-system'])
               _el('supports', const [], {
                 'element': 'print',
@@ -448,12 +443,7 @@ final class _Export {
                   _el(
                     'staff-tuning',
                     [
-                      _text('tuning-step', string.step.name.toUpperCase()),
-                      if (string.alter != Alter.natural)
-                        _text(
-                          'tuning-alter',
-                          _number(string.alter.quarterTones / 2),
-                        ),
+                      ..._spelled('tuning-', string.step, string.alter),
                       _text('tuning-octave', '${string.octave}'),
                     ],
                     {'line': '${i + 1}'},
@@ -721,10 +711,7 @@ final class _Export {
           'normal-notes',
           '${enclosing.fold(1, (n, t) => n * t.ratio.normal)}',
         ),
-        if (unit != value) ...[
-          _text('normal-type', typeName(unit.base)),
-          for (var i = 0; i < unit.dots; i++) _el('normal-dot'),
-        ],
+        if (unit != value) ..._value('normal-type', 'normal-dot', unit),
       ]);
     }
 
@@ -811,7 +798,7 @@ final class _Export {
               ...head(note),
               ?instrument(note),
               _text('voice', number),
-              ..._type(grace.value),
+              ..._value('type', 'dot', grace.value),
               ?_accidental(staff.accidentals[note.id]),
               ?_notehead(staff.headOf(note)),
               ?_staff(staff, k),
@@ -830,7 +817,7 @@ final class _Export {
             if (note.tie) _el('tie', const [], {'type': 'start'}),
             ?instrument(note),
             _text('voice', number),
-            ..._type(chord.value),
+            ..._value('type', 'dot', chord.value),
             ?_accidental(staff.accidentals[note.id]),
             ?modification(timed, chord.value),
             if (chord.stem != StemDirection.auto)
@@ -852,7 +839,7 @@ final class _Export {
             _el('rest'),
             _duration(timed.duration),
             _text('voice', number),
-            ..._type(rest.value),
+            ..._value('type', 'dot', rest.value),
             ?modification(timed, rest.value),
             ?_staff(staff, k),
             ?notations(rest, first: true),
@@ -1148,8 +1135,7 @@ XmlElement _tempo(TempoMark mark, XmlElement? staff) {
       _el(
         'metronome',
         [
-          _text('beat-unit', typeName(beat.base)),
-          for (var i = 0; i < beat.dots; i++) _el('beat-unit-dot'),
+          ..._value('beat-unit', 'beat-unit-dot', beat),
           _text('per-minute', bpm),
         ],
         {'print-object': mark.showMetronome ? null : 'no'},
@@ -1181,18 +1167,9 @@ XmlElement _staffDirection(StaffDirection direction, XmlElement? staff) =>
         staff: staff,
       ),
       ChordSymbol(:final root, :final quality, :final bass) => _el('harmony', [
-        _el('root', [
-          _text('root-step', root.step.name.toUpperCase()),
-          if (root.alter != Alter.natural)
-            _text('root-alter', _number(root.alter.quarterTones / 2)),
-        ]),
+        _el('root', _spelled('root-', root.step, root.alter)),
         _text('kind', chordKinds[quality] ?? 'other', {'text': quality}),
-        if (bass != null)
-          _el('bass', [
-            _text('bass-step', bass.step.name.toUpperCase()),
-            if (bass.alter != Alter.natural)
-              _text('bass-alter', _number(bass.alter.quarterTones / 2)),
-          ]),
+        if (bass != null) _el('bass', _spelled('bass-', bass.step, bass.alter)),
         ?staff,
       ]),
     };
@@ -1270,11 +1247,7 @@ XmlElement _time(Meter meter) => _el(
     _text('beat-type', '${meter.unit}'),
   ],
   {
-    'symbol': switch (meter.symbol) {
-      MeterSymbol.numeric => null,
-      MeterSymbol.common => 'common',
-      MeterSymbol.cut => 'cut',
-    },
+    'symbol': meter.symbol == MeterSymbol.numeric ? null : meter.symbol.name,
   },
 );
 
@@ -1300,15 +1273,23 @@ XmlElement _transpose(Interval interval) {
 }
 
 XmlElement _pitch(Pitch pitch) => _el('pitch', [
-  _text('step', pitch.step.name.toUpperCase()),
-  if (pitch.alter != Alter.natural)
-    _text('alter', _number(pitch.alter.quarterTones / 2)),
+  ..._spelled('', pitch.step, pitch.alter),
   _text('octave', '${pitch.octave}'),
 ]);
 
-List<XmlElement> _type(NoteValue value) => [
-  _text('type', typeName(value.base)),
-  for (var i = 0; i < value.dots; i++) _el('dot'),
+/// The `<[prefix]step>` of [step] and, unless [alter] is natural, the
+/// `<[prefix]alter>` of [alter] in semitones.
+List<XmlElement> _spelled(String prefix, Step step, Alter alter) => [
+  _text('${prefix}step', step.name.toUpperCase()),
+  if (alter != Alter.natural)
+    _text('${prefix}alter', _number(alter.quarterTones / 2)),
+];
+
+/// The [type] element naming [value]'s base, then one [dot] element for
+/// each of its dots.
+List<XmlElement> _value(String type, String dot, NoteValue value) => [
+  _text(type, typeName(value.base)),
+  for (var i = 0; i < value.dots; i++) _el(dot),
 ];
 
 XmlElement? _accidental(AccidentalMark? mark) => mark == null
@@ -1328,20 +1309,16 @@ XmlElement _tuplet(TupletView view, {required bool start}) {
   if (!start) {
     return _el('tuplet', const [], {'type': 'stop', 'number': number});
   }
-  List<XmlElement> unit() => [
-    _text('tuplet-type', typeName(tuplet.unit.base)),
-    for (var i = 0; i < tuplet.unit.dots; i++) _el('tuplet-dot'),
-  ];
   return _el(
     'tuplet',
     [
       _el('tuplet-actual', [
         _text('tuplet-number', '${tuplet.ratio.actual}'),
-        ...unit(),
+        ..._value('tuplet-type', 'tuplet-dot', tuplet.unit),
       ]),
       _el('tuplet-normal', [
         _text('tuplet-number', '${tuplet.ratio.normal}'),
-        ...unit(),
+        ..._value('tuplet-type', 'tuplet-dot', tuplet.unit),
       ]),
     ],
     {

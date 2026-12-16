@@ -19,6 +19,16 @@ import '../time.dart';
 /// whose one `<software>` is this.
 const softwareName = 'khuur_sheet_music';
 
+/// The attributes of the `<supports>` export writes to declare let-ring
+/// ties. Import takes a file from [softwareName] without it as written
+/// before let-ring ties were.
+const letRingSupport = {
+  'element': 'tied',
+  'attribute': 'type',
+  'type': 'yes',
+  'value': 'let-ring',
+};
+
 /// The `<voice>` export gives [slot] on the staff at index [staff] of its
 /// part. Import takes a note without one as the first voice of its staff.
 int voiceNumber(int staff, VoiceSlot slot) => staff * 4 + slot.index + 1;

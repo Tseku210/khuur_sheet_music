@@ -83,6 +83,13 @@ final List<NoteValue> _values = [
 NoteValue? _valueOf(Length length) =>
     _values.where((value) => value.length == length).firstOrNull;
 
+/// The value whose [_Frame.ratio] actual count fills [frame]'s written time.
+NoteValue? _unitOf(_Frame frame) => _values
+    .where(
+      (value) => value.length * Fraction(frame.ratio.actual) == frame.written,
+    )
+    .firstOrNull;
+
 extension on _BarReader {
   void _note(XmlElement note) {
     final index = part.notes++;
@@ -127,12 +134,7 @@ extension on _BarReader {
     int index,
     ({XmlElement element, Fraction raw, Length length}) duration,
   ) {
-    final staff = _staff(note);
-    final lane = _lane(
-      _voice(note, staff),
-      staff,
-      Source(note.getElement('voice') ?? note),
-    );
+    final lane = _laneOf(note);
     final record = lane.record;
     final onset = cursor;
     if (onset < record.end) {
@@ -437,9 +439,7 @@ extension on _BarReader {
     _close(
       lane,
       stated ??
-          _values
-              .where((value) => value.length * filled == frame.written)
-              .firstOrNull ??
+          _unitOf(frame) ??
           frame.source.refuse('no note value fits the tuplet'),
     );
   }
@@ -448,12 +448,9 @@ extension on _BarReader {
   /// its members add up to a whole number of.
   void _closeImplicit(_Lane lane) {
     final frame = lane.frames.last;
-    final filled = Fraction(frame.ratio.actual);
     _close(
       lane,
-      _values
-              .where((value) => value.length * filled == frame.written)
-              .firstOrNull ??
+      _unitOf(frame) ??
           frame.source.refuse('the tuplet never stops in its bar'),
     );
   }
@@ -490,12 +487,7 @@ extension on _BarReader {
     final marks = _notations(note);
     var pending = note.getElement('chord') == null ? null : lastGrace;
     if (pending == null) {
-      final staff = _staff(note);
-      final lane = _lane(
-        _voice(note, staff),
-        staff,
-        Source(note.getElement('voice') ?? note),
-      );
+      final lane = _laneOf(note);
       final type = note.getElement('type');
       pending = _PendingGrace(
         GraceRecord(
@@ -593,11 +585,12 @@ extension on _BarReader {
       }
     }
     if (chord.stem == StemDirection.auto) {
-      chord.stem = switch (note.getElement('stem')?.innerText.trim()) {
-        'up' => StemDirection.up,
-        'down' => StemDirection.down,
-        _ => StemDirection.auto,
-      };
+      chord.stem =
+          StemDirection.values.asNameMap()[note
+              .getElement('stem')
+              ?.innerText
+              .trim()] ??
+          StemDirection.auto;
     }
     for (final (i, lyric) in note.findElements('lyric').indexed) {
       final texts = [
@@ -691,7 +684,8 @@ extension on _BarReader {
         switch (child.name.local) {
           case 'fingering' when fingerProblem(number) == null:
             record.fingering ??= number;
-          case 'string' when number >= 1 && number <= part.strings.length:
+          case 'string'
+              when number >= 1 && number <= part.record.strings.length:
             record.string ??= number;
         }
       }
