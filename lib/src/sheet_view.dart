@@ -205,7 +205,8 @@ final class EntryHold {
 /// it go notifies no one.
 class SheetController extends ChangeNotifier {
   /// Throws an [ArgumentError] unless [zoom] is positive and finite.
-  SheetController({double zoom = 1}) : _zoom = ValueNotifier(_checked(zoom));
+  SheetController({double zoom = 1})
+    : _zoom = ValueNotifier(_checked(zoom, 'zoom'));
 
   final ValueNotifier<double> _zoom;
 
@@ -218,11 +219,11 @@ class SheetController extends ChangeNotifier {
   /// The view the queries are for.
   _SheetViewState? get _view => _views.lastOrNull;
 
-  static double _checked(double zoom) {
-    if (!(zoom > 0 && zoom.isFinite)) {
-      throw ArgumentError.value(zoom, 'zoom', 'Must be positive and finite');
+  static double _checked(double value, String name) {
+    if (!(value > 0 && value.isFinite)) {
+      throw ArgumentError.value(value, name, 'Must be positive and finite');
     }
-    return zoom;
+    return value;
   }
 
   /// Multiplies `SheetView.staffSpace`. A new zoom breaks lines again at
@@ -233,7 +234,7 @@ class SheetController extends ChangeNotifier {
   /// Throws an [ArgumentError] unless the value is positive and finite.
   double get zoom => _zoom.value;
   set zoom(double value) {
-    if (_checked(value) == _zoom.value) {
+    if (_checked(value, 'zoom') == _zoom.value) {
       return;
     }
     _zoom.value = value;
@@ -362,13 +363,7 @@ class SheetController extends ChangeNotifier {
     if (end == from) {
       throw ArgumentError.value(to, 'to', 'The range holds no system');
     }
-    if (!(pixelRatio > 0 && pixelRatio.isFinite)) {
-      throw ArgumentError.value(
-        pixelRatio,
-        'pixelRatio',
-        'Must be positive and finite',
-      );
-    }
+    _checked(pixelRatio, 'pixelRatio');
     final spacePx = shown.spacePx;
     final width = (layout.width * spacePx * pixelRatio).ceil();
     if (width > maxImageSide) {
@@ -664,11 +659,7 @@ class _SheetViewState extends State<SheetView> {
     if (oldWidget.tapGrid != widget.tapGrid) {
       // The controller's listeners may rebuild, which a build does not
       // allow.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _moved();
-        }
-      });
+      _afterFrame(_moved);
     }
     if (widget.onHold == null && widget.onRelease == null) {
       _held = null;
@@ -676,15 +667,19 @@ class _SheetViewState extends State<SheetView> {
     final cursor = widget.cursor;
     if (widget.followCursor && cursor != null && cursor != oldWidget.cursor) {
       // The cursor may be in a bar this build lays out for the first time.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _scroller.scrollTo(cursor.at.measure, toTop: false);
-        }
-      });
+      _afterFrame(() => _scroller.scrollTo(cursor.at.measure, toTop: false));
     }
   }
 
   void _rebuild() => setState(() {});
+
+  /// Runs [then] after this frame, if the view is still mounted then.
+  void _afterFrame(VoidCallback then) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          then();
+        }
+      });
 
   /// Flutter reports every font registered at run time here, a `FontLoader`
   /// load included, whoever loaded it. A burst of registrations is handled
@@ -694,11 +689,9 @@ class _SheetViewState extends State<SheetView> {
       return;
     }
     _fontsChanged = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _afterFrame(() {
       _fontsChanged = false;
-      if (mounted) {
-        _afterFontsChanged();
-      }
+      _afterFontsChanged();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -903,10 +896,7 @@ class _SheetViewState extends State<SheetView> {
       // moved without a notification. A scroll the view is animating looks
       // again then, because this frame may have moved its system, resized
       // the view or moved the offset under the animation.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
+      _afterFrame(() {
         _scroller.afterLayout();
         if (relaid || _scroller.movedSilently) {
           _scroller.heard();

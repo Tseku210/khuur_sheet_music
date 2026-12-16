@@ -101,9 +101,6 @@ void paintCurve(
   final control1 = scale.toPx(curve.control1);
   final control2 = scale.toPx(curve.control2);
   final end = scale.toPx(curve.end);
-  final stroke = Paint()
-    ..color = color
-    ..style = PaintingStyle.stroke;
   if (curve.dashed) {
     if (curve.midThickness <= 0) {
       return;
@@ -120,7 +117,7 @@ void paintCurve(
       );
     canvas.drawPath(
       dashPath(centreline, LineDash.dashed, scale.spacePx),
-      stroke..strokeWidth = curve.midThickness * scale.spacePx,
+      _stroke(color, curve.midThickness * scale.spacePx),
     );
     return;
   }
@@ -150,8 +147,7 @@ void paintCurve(
   }
   canvas.drawPath(
     crescent,
-    stroke
-      ..strokeWidth = curve.endThickness * scale.spacePx
+    _stroke(color, curve.endThickness * scale.spacePx)
       // A mitred tip can reach two end thicknesses past the curve's end,
       // which is outside its bounds.
       ..strokeJoin = StrokeJoin.round,
@@ -175,12 +171,15 @@ void paintEnclosure(
   }
   canvas.drawRect(
     scale.rectOf(bounds).deflate(width / 2),
-    Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width,
+    _stroke(color, width),
   );
 }
+
+/// A paint that strokes lines [width] pixels wide in [color].
+Paint _stroke(Color color, double width) => Paint()
+  ..color = color
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = width;
 
 /// One line of [text] set as [spec] says, [fontSize] logical pixels high.
 /// The measurer and the painter both build their text here, so the box a
@@ -324,7 +323,12 @@ final class GlyphPainter {
     final paragraph = _kept(
       _paragraphs,
       (glyph.codepoint, fontSize, color),
-      () => _build(glyph.codepoint, fontSize, color),
+      () => _line(
+        String.fromCharCode(glyph.codepoint),
+        font.flutterFamily,
+        fontSize,
+        color,
+      ),
     );
     final at = scale.toPx(origin);
     final baseline = paragraph.alphabeticBaseline.roundToDouble();
@@ -386,13 +390,6 @@ final class GlyphPainter {
       );
     }
   }
-
-  ui.Paragraph _build(int codepoint, double fontSize, Color color) => _line(
-    String.fromCharCode(codepoint),
-    font.flutterFamily,
-    fontSize,
-    color,
-  );
 }
 
 /// Paints [drawables], each in the colour [palette] gives its [InkRole].
@@ -482,10 +479,7 @@ void paintDrawable(
           dash,
           scale.spacePx,
         ),
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = thickness * scale.spacePx,
+        _stroke(color, thickness * scale.spacePx),
       );
     case PolygonDraw(:final points):
       canvas.drawPath(
@@ -807,13 +801,7 @@ final class HighlightPainter extends CustomPainter {
       canvas
         ..save()
         ..clipPath(outline)
-        ..drawPath(
-          outline,
-          Paint()
-            ..color = border
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = width * 2,
-        )
+        ..drawPath(outline, _stroke(border, width * 2))
         ..restore();
     }
   }
@@ -973,7 +961,7 @@ final class OverlayPainter extends CustomPainter {
     final position = playback?.value;
     if (palette.playback.ink case final ink?) {
       for (final ref in position?.playing ?? const <EventRef>[]) {
-        for (final drawable in _system.drawablesOf(ElementOwner(ref))) {
+        for (final drawable in _owned[ref] ?? const <Drawable>[]) {
           paintDrawable(canvas, drawable, glyphs, scale, ink);
         }
       }
