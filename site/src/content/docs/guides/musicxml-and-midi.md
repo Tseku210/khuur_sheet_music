@@ -75,6 +75,7 @@ Import refuses these files, among others:
 - A note with no `<type>` whose duration matches no note value.
 - A note in a tuplet whose duration is a division or more from its written value.
 - A note that overlaps the note before it in its voice.
+- A `<chord/>` note that follows a rest, a `<backup>` or a `<forward>`, which leaves it no chord to join.
 - A tuplet that never stops in its bar.
 - A score of more than 200000 bars over its staves, counted as the staves of every part times the measures. Each staff holds a bar for every measure, empty or not, so a small file could otherwise take gigabytes to read.
 

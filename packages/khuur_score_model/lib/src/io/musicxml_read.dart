@@ -555,6 +555,7 @@ final class _BarReader {
           cursor = target.isNegative
               ? Moment.zero
               : _storable(Moment(target), Source(element));
+          last = const _LastMove('backup');
         case 'forward':
           final (:element, raw: _, :length) = _duration(child);
           final voice = child.getElement('voice');
@@ -562,6 +563,7 @@ final class _BarReader {
             _laneOf(child).record.lastForward = Source(child);
           }
           _advance(length, Source(element));
+          last = const _LastMove('forward');
         case 'attributes':
           _attributes(child);
         case 'direction':
