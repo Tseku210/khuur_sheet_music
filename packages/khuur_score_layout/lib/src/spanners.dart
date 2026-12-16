@@ -17,6 +17,7 @@ import 'bar_space.dart';
 import 'beams.dart';
 import 'chords.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'ink.dart';
@@ -440,7 +441,7 @@ List<({int slice, double right})> lineStartReach(
     return null;
   }
   final start = pieceStart(segment);
-  final chord = start.event == null ? null : chords[start.event];
+  final chord = chords[start.event];
   final (:slice, :dx) = _lineStart(start, chord, times);
   return (slice: slice, right: dx + width);
 }
@@ -571,21 +572,15 @@ List<Drawable> placeTies(
   final drawables = <Drawable>[];
   for (final (index, (:of, :frame)) in bars.indexed) {
     for (final end in of) {
+      final SpPoint start;
+      SpPoint stop;
       switch (end) {
         case TieWithin(:final from, :final to):
-          final start = frame.at(from);
-          drawables.add(
-            _tie(
-              start,
-              _tieStop(start, frame.at(to)),
-              side: end.side,
-              owner: end.owner,
-              style: style,
-            ),
-          );
+          start = frame.at(from);
+          stop = _tieStop(start, frame.at(to));
         case TieLeaving(:final from, :final to):
-          final start = frame.at(from);
-          var stop = SpPoint(right[from.staff] - inset, start.y);
+          start = frame.at(from);
+          stop = SpPoint(right[from.staff] - inset, start.y);
           if (bars.elementAtOrNull(index + 1) case (
             of: final nextEnds,
             frame: final nextFrame,
@@ -598,34 +593,18 @@ List<Drawable> placeTies(
               stop = _tieStop(start, nextFrame.at(arriving.to));
             }
           }
-          drawables.add(
-            _tie(start, stop, side: end.side, owner: end.owner, style: style),
-          );
         case TieArriving(:final to) when index == 0:
-          final stop = frame.at(to);
-          drawables.add(
-            _tie(
-              SpPoint(left + inset, stop.y),
-              stop,
-              side: end.side,
-              owner: end.owner,
-              style: style,
-            ),
-          );
+          stop = frame.at(to);
+          start = SpPoint(left + inset, stop.y);
         case TieArriving():
-          break;
+          continue;
         case TieOpen(:final from):
-          final start = frame.at(from);
-          drawables.add(
-            _tie(
-              start,
-              SpPoint(start.x + letRingLength, start.y),
-              side: end.side,
-              owner: end.owner,
-              style: style,
-            ),
-          );
+          start = frame.at(from);
+          stop = SpPoint(start.x + letRingLength, start.y);
       }
+      drawables.add(
+        _tie(start, stop, side: end.side, owner: end.owner, style: style),
+      );
     }
   }
   return drawables;
@@ -949,6 +928,10 @@ double _middle(Box box) => (box.top + box.bottom) / 2;
 
 /// A tie from [from] to [to], outside its own anchors by at most [tieRise]
 /// at [scale].
+///
+/// The arc's rise grows with its length up to [tieRise]. It is then raised
+/// until the middle half of the curve lies outside the nearer anchor's y,
+/// and clamped so its outer edge stays within [tieRise] of that y.
 CurveDraw _tie(
   SpPoint from,
   SpPoint to, {
@@ -963,15 +946,37 @@ CurveDraw _tie(
     Side.above => math.min(from.y, to.y),
     Side.below => math.max(from.y, to.y),
   };
-  return curveBetween(
-    from,
-    to,
-    side: side,
-    rise: rise,
-    clear: clear,
-    limit: side == Side.above ? clear - rise : clear + rise,
-    endThickness: defaults.tieEndpointThickness * scale,
-    midThickness: defaults.tieMidpointThickness * scale,
+  final limit = side == Side.above ? clear - rise : clear + rise;
+  final endThickness = defaults.tieEndpointThickness * scale;
+  final midThickness = defaults.tieMidpointThickness * scale;
+  final s = side == Side.above ? -1.0 : 1.0;
+  double o(double y) => s * y;
+  final allowance = (midThickness + endThickness) / 2;
+  final span = (to.x - from.x).abs();
+  double base(double t) {
+    final u = 1 - t;
+    return (u * u * u + 3 * u * u * t) * from.y +
+        (3 * u * t * t + t * t * t) * to.y;
+  }
+
+  final d0 = math.min(rise, span / 4) / bezierPull(0.5);
+  final dClear = math.max(
+    0,
+    (o(clear) + allowance - math.min(o(base(0.25)), o(base(0.75)))) /
+        bezierPull(0.25),
+  );
+  final dMax = math.max(
+    0,
+    (o(limit) - allowance - math.max(o(from.y), o(to.y))) / bezierPull(0.5),
+  );
+  final d = math.min(math.max(d0, dClear), dMax);
+  return CurveDraw(
+    start: from,
+    control1: SpPoint(from.x + (to.x - from.x) / 4, from.y + s * d),
+    control2: SpPoint(from.x + 3 * (to.x - from.x) / 4, to.y + s * d),
+    end: to,
+    endThickness: endThickness,
+    midThickness: midThickness,
     ink: InkRole.tie,
     owner: owner,
   );
@@ -1048,7 +1053,7 @@ final class SpannerPiece {
       other.clear == clear &&
       other.limit == limit &&
       other.textExtent == textExtent &&
-      _sameGround(other.ground, ground);
+      sameList(other.ground, ground);
 
   @override
   int get hashCode => Object.hash(
@@ -1064,19 +1069,6 @@ final class SpannerPiece {
     textExtent,
     Object.hashAll(ground),
   );
-}
-
-/// Whether [a] and [b] hold the same ground, slice by slice.
-bool _sameGround(List<SlurGround> a, List<SlurGround> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /// The spanner pieces of a bar, one per `SpannerSegment` on a visible
@@ -1156,8 +1148,8 @@ SpannerPiece _piece(
   final s = side == Side.above ? -1.0 : 1.0;
   final start = pieceStart(segment);
   final end = pieceEnd(segment, barLength);
-  final startChord = start.event == null ? null : chords[start.event];
-  final endChord = end.event == null ? null : chords[end.event];
+  final startChord = chords[start.event];
+  final endChord = chords[end.event];
   double free(double x0, double x1) =>
       sky.free(side, math.min(x0, x1), math.max(x0, x1));
   void reserve(double x0, double x1, double clear, double limit) =>
@@ -1590,6 +1582,24 @@ List<Drawable> _placeRun(
   }
   limit += top;
 
+  (List<GlyphDraw>, double) lead(double baseline, InkRole ink) {
+    final glyphs = piece.startsHere
+        ? _startGlyphs(kind)
+        : _restatedGlyphs(kind);
+    if (glyphs.isEmpty) {
+      return (const <GlyphDraw>[], startX);
+    }
+    final (row, edge) = _glyphRow(
+      glyphs,
+      x: startX,
+      baseline: baseline,
+      font: font,
+      ink: ink,
+      owner: owner,
+    );
+    return (row, edge + _startGap);
+  }
+
   switch (kind) {
     case Slur(:final dashed):
       return [
@@ -1644,16 +1654,8 @@ List<Drawable> _placeRun(
     case OctaveLine():
       final room = _roomOf(kind, style, null)!;
       final baseline = _baselineOf(room, side, limit);
-      final (glyphs, edge) = _glyphRow(
-        piece.startsHere ? _startGlyphs(kind) : _restatedGlyphs(kind),
-        x: startX,
-        baseline: baseline,
-        font: font,
-        ink: InkRole.octaveLine,
-        owner: owner,
-      );
+      final (glyphs, lineStart) = lead(baseline, InkRole.octaveLine);
       final lineY = baseline + (room.top + room.bottom) / 2;
-      final lineStart = edge + _startGap;
       return [
         ...glyphs,
         if (lineStart < endX)
@@ -1680,20 +1682,7 @@ List<Drawable> _placeRun(
     case PedalLine():
       final room = _roomOf(kind, style, null)!;
       final baseline = _baselineOf(room, side, limit);
-      var lineStart = startX;
-      final glyphs = <GlyphDraw>[];
-      if (piece.startsHere) {
-        final (row, edge) = _glyphRow(
-          _startGlyphs(kind),
-          x: startX,
-          baseline: baseline,
-          font: font,
-          ink: InkRole.pedal,
-          owner: owner,
-        );
-        glyphs.addAll(row);
-        lineStart = edge + _startGap;
-      }
+      final (glyphs, lineStart) = lead(baseline, InkRole.pedal);
       return [
         ...glyphs,
         if (lineStart < endX)
@@ -1716,22 +1705,9 @@ List<Drawable> _placeRun(
     case TrillLine():
       final room = _roomOf(kind, style, null)!;
       final baseline = _baselineOf(room, side, limit);
-      var runStart = startX;
-      final glyphs = <GlyphDraw>[];
-      if (piece.startsHere) {
-        final (row, edge) = _glyphRow(
-          _startGlyphs(kind),
-          x: startX,
-          baseline: baseline,
-          font: font,
-          ink: InkRole.ornament,
-          owner: owner,
-        );
-        glyphs.addAll(row);
-        runStart = edge + _startGap;
-      }
+      final (glyphs, afterSign) = lead(baseline, InkRole.ornament);
       final wiggle = font[Glyph.wiggleTrill];
-      runStart = math.max(runStart, left - wiggle.box.left);
+      final runStart = math.max(afterSign, left - wiggle.box.left);
       final count =
           ((endX - runStart - wiggle.box.right) / wiggle.advance).floor() + 1;
       return [
@@ -2039,62 +2015,3 @@ List<Drawable> placeVoltas(
   close();
   return drawables;
 }
-
-/// The crescent from [from] to [to], bulging to [side].
-///
-/// The arc's rise grows with its length up to [rise]. It is then raised
-/// until the middle half of the curve lies outside [clear], and clamped so
-/// its outer edge never passes [limit]. Both are a y in the points' space.
-/// [clear] is the inner edge of the room the bars under the curve reserved,
-/// and [limit] its outer edge.
-CurveDraw curveBetween(
-  SpPoint from,
-  SpPoint to, {
-  required Side side,
-  required double rise,
-  required double clear,
-  required double limit,
-  required double endThickness,
-  required double midThickness,
-  required InkRole ink,
-  required Owner owner,
-  bool dashed = false,
-}) {
-  final s = side == Side.above ? -1.0 : 1.0;
-  double o(double y) => s * y;
-  final allowance = (midThickness + endThickness) / 2;
-  final span = (to.x - from.x).abs();
-  double base(double t) {
-    final u = 1 - t;
-    return (u * u * u + 3 * u * u * t) * from.y +
-        (3 * u * t * t + t * t * t) * to.y;
-  }
-
-  final d0 = math.min(rise, span / 4) / _pull(0.5);
-  final dClear = math.max(
-    0,
-    (o(clear) + allowance - math.min(o(base(0.25)), o(base(0.75)))) /
-        _pull(0.25),
-  );
-  final dMax = math.max(
-    0,
-    (o(limit) - allowance - math.max(o(from.y), o(to.y))) / _pull(0.5),
-  );
-  final d = math.min(math.max(d0, dClear), dMax);
-  return CurveDraw(
-    start: from,
-    control1: SpPoint(from.x + (to.x - from.x) / 4, from.y + s * d),
-    control2: SpPoint(from.x + 3 * (to.x - from.x) / 4, to.y + s * d),
-    end: to,
-    endThickness: endThickness,
-    midThickness: midThickness,
-    ink: ink,
-    dashed: dashed,
-    owner: owner,
-  );
-}
-
-/// How far the curve at [t] moves when both control points move one unit,
-/// `3t(1 - t)`. It peaks at the middle and is least over the middle half at
-/// its ends.
-double _pull(double t) => 3 * t * (1 - t);

@@ -12,6 +12,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 
 import 'bar_layout.dart';
 import 'chords.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'lyrics.dart';
 import 'signatures.dart';
@@ -262,10 +263,7 @@ final class SystemKey {
       identical(other.next, next) &&
       other.carry == carry &&
       other.carryOut == carryOut &&
-      other.units.length == units.length &&
-      Iterable<int>.generate(
-        units.length,
-      ).every((i) => other.units[i] == units[i]);
+      sameList(other.units, units);
 
   /// Computed once. A key is hashed several times an update, by the plans
   /// kept from the last break, the delta and the memo of assembled systems.
@@ -321,10 +319,6 @@ final class SystemPlan {
   /// How the system's slices take their room.
   final Fit fit;
 
-  /// The one factor every spring of the system is scaled by. 0 when the
-  /// system is squeezed.
-  double get stretch => fit.stretch;
-
   /// The visible staves, top to bottom.
   final List<PlannedStaff> staves;
 
@@ -347,7 +341,7 @@ final class SystemPlan {
   List<double> get staffTops => [for (final staff in staves) staff.top];
 
   /// x where the staves start.
-  double get indent => key.first ? key.lead.firstIndent : key.lead.indent;
+  double get indent => key.lead.indentOn(first: key.first);
 }
 
 /// The result of line breaking, kept to resume from.
@@ -482,16 +476,16 @@ List<MeasureId> _starts(
   final old = previous?.starts ?? const <MeasureId>[];
   var oldStarts = const <MeasureId>{};
   if (previous != null) {
-    final dirty = _dirty(previous.units, units);
-    if (dirty.isEmpty) {
-      return previous.starts;
-    }
     // Units before the first dirty one are the old units, index for index,
     // because a clean unit has the predecessor it had.
     final oldIndex = {
       for (final (index, unit) in previous.units.indexed)
         unit.first.measure: index,
     };
+    final dirty = _dirty(previous.units, units, oldIndex);
+    if (dirty.isEmpty) {
+      return previous.starts;
+    }
     // A system that backs off before a two-bar repeat read past its end
     // into the pair and the courtesy after it, so the resume starts back
     // past any pair that ends next to the dirt.
@@ -513,7 +507,7 @@ List<MeasureId> _starts(
       break;
     }
     starts.add(id);
-    final room = width - (start == 0 ? lead.firstIndent : lead.indent);
+    final room = width - lead.indentOn(first: start == 0);
     start = _endOf(units, start, room) + 1;
   }
   return starts;
@@ -557,7 +551,8 @@ double _courtesyAfter(List<BreakUnit> units, int index) =>
     index + 1 < units.length ? units[index + 1].widths.courtesy : 0;
 
 /// The indices in [fresh] of the units whose part in line breaking
-/// changed, ascending.
+/// changed, ascending. [oldIndex] maps the first bar of each unit of [old]
+/// to its index there.
 ///
 /// A unit is clean when [old] has a unit starting on the same bar with the
 /// same last bar, widths and `breakBefore`, the same unit before it, the
@@ -571,10 +566,11 @@ double _courtesyAfter(List<BreakUnit> units, int index) =>
 ///
 /// Widths are compared by value, so a bar laid out again at the same
 /// widths is clean and the breaks stand.
-List<int> _dirty(List<BreakUnit> old, List<BreakUnit> fresh) {
-  final oldIndex = {
-    for (final (index, unit) in old.indexed) unit.first.measure: index,
-  };
+List<int> _dirty(
+  List<BreakUnit> old,
+  List<BreakUnit> fresh,
+  Map<MeasureId, int> oldIndex,
+) {
   MeasureId? idAt(List<BreakUnit> units, int index) =>
       0 <= index && index < units.length ? units[index].first.measure : null;
   return [
@@ -661,7 +657,7 @@ Iterable<BarLayout> _firstBracket(List<BreakUnit> units) sync* {
 SystemPlan planSystem(SystemKey key, EngravingStyle style, TextMeasurer text) {
   final units = key.units;
   final next = key.next;
-  final indent = key.first ? key.lead.firstIndent : key.lead.indent;
+  final indent = key.lead.indentOn(first: key.first);
   var fixed =
       indent + units.first.widths.systemHead + (next?.widths.courtesy ?? 0);
   for (final unit in units) {

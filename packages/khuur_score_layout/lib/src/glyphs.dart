@@ -3,6 +3,7 @@
 /// output exists.
 library;
 
+import 'equality.dart';
 import 'geometry.dart';
 
 /// A SMuFL glyph the engine draws, named as SMuFL names it.
@@ -1150,16 +1151,9 @@ final class EngravingDefaults {
   ];
 
   @override
-  bool operator ==(Object other) {
-    if (identical(other, this)) {
-      return true;
-    }
-    if (other is! EngravingDefaults) {
-      return false;
-    }
-    final theirs = other._values;
-    return _values.indexed.every((value) => theirs[value.$1] == value.$2);
-  }
+  bool operator ==(Object other) =>
+      identical(other, this) ||
+      other is EngravingDefaults && sameList(other._values, _values);
 
   @override
   int get hashCode => Object.hashAll(_values);

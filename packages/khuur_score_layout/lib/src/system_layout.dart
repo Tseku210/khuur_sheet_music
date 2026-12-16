@@ -3,6 +3,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'drawable.dart';
 import 'geometry.dart';
 import 'hit.dart';
+import 'ink.dart';
 
 /// One system. It is a line of bars across every visible staff, justified to
 /// the sheet width, with every drawable placed in system space.
@@ -59,10 +60,7 @@ final class SystemLayout {
 
   /// The union of [owner]'s drawables, or null when it has none here (a
   /// hidden staff, or another system).
-  Box? boundsOf(Owner owner) =>
-      drawablesOf(owner)
-          .map((d) => d.bounds)
-          .fold<Box?>(null, (a, b) => a?.union(b) ?? b);
+  Box? boundsOf(Owner owner) => boundsOfAll(drawablesOf(owner));
 
   /// The placed bar of [measure], or null when the bar is not on this
   /// system.

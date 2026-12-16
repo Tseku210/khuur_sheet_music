@@ -190,30 +190,26 @@ typedef TupletSpan = ({
 /// Built when a tap asks, from the score, so laying out a bar does not pay
 /// for it.
 VoiceTimes? voiceTimes(MeasureView view, StaffId staff, VoiceSlot voice) {
-  for (final staffView in view.staves) {
-    if (staffView.source.staff != staff) {
-      continue;
-    }
-    for (final voiceView in staffView.voices) {
-      if (voiceView.slot == voice) {
-        return (
-          onsets: [for (final timed in voiceView.events) timed.onset],
-          tuplets: [
-            for (final tuplet in voiceView.tuplets)
-              (
-                onset: tuplet.onset,
-                duration: tuplet.duration,
-                written:
-                    tuplet.tuplet.unit.length *
-                    Fraction(tuplet.tuplet.ratio.actual),
-                depth: tuplet.depth,
-              ),
-          ],
-        );
-      }
-    }
+  final voiceView = [
+    for (final staffView in view.staves)
+      if (staffView.source.staff == staff) ...staffView.voices,
+  ].where((voiceView) => voiceView.slot == voice).firstOrNull;
+  if (voiceView == null) {
+    return null;
   }
-  return null;
+  return (
+    onsets: [for (final timed in voiceView.events) timed.onset],
+    tuplets: [
+      for (final tuplet in voiceView.tuplets)
+        (
+          onset: tuplet.onset,
+          duration: tuplet.duration,
+          written:
+              tuplet.tuplet.unit.length * Fraction(tuplet.tuplet.ratio.actual),
+          depth: tuplet.depth,
+        ),
+    ],
+  );
 }
 
 /// The moments of a bar at which the model allows a note to start in a

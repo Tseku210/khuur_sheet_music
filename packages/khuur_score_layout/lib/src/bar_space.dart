@@ -51,6 +51,10 @@ final class BarItem {
   Span get mark =>
       _mark ?? (start: drawable.bounds.left, end: drawable.bounds.right);
 
+  /// The x this item is placed from when its bar's slices are at [xs].
+  double xIn(List<double> xs) =>
+      centred ? (xs[slice] + xs.last) / 2 : xs[slice];
+
   @override
   bool operator ==(Object other) =>
       other is BarItem &&
@@ -113,10 +117,7 @@ final class BarFrame {
   /// In a squeezed bar a mark that would pass the bar's end moves left
   /// until it ends there, and one that would start in the bar's head moves
   /// right.
-  double xOf(BarItem item) => hold(
-    item.centred ? (xs[item.slice] + xs.last) / 2 : xs[item.slice],
-    item.mark,
-  );
+  double xOf(BarItem item) => hold(item.xIn(xs), item.mark);
 
   /// [x], moved as little as keeps a mark that spans [mark] from it inside
   /// a squeezed bar. [x] itself in a bar that is not squeezed.

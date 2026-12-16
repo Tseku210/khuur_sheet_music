@@ -79,7 +79,7 @@ CurveDraw slurOver(
   final end = s * to.y;
   var a0 = start;
   var a1 = end;
-  var d1 = math.min(rise, span.abs() / 4) / _pull(0.5);
+  var d1 = math.min(rise, span.abs() / 4) / bezierPull(0.5);
   var d2 = d1;
 
   void clamp() {
@@ -87,7 +87,7 @@ CurveDraw slurOver(
     a1 = math.max(end, math.min(a1, top));
     final most = math.max<double>(
       0,
-      math.min(span.abs(), (top - math.max(a0, a1)) / _pull(0.5)),
+      math.min(span.abs(), (top - math.max(a0, a1)) / bezierPull(0.5)),
     );
     d1 = math.min(d1, most);
     d2 = math.min(d2, most);
@@ -116,7 +116,7 @@ CurveDraw slurOver(
     for (var point = _points ~/ 4; point <= _points - _points ~/ 4; point++) {
       final t = point / _points;
       final blend = (1 - _blend(t)) * a0 + _blend(t) * a1;
-      final d = arc + (needAt(point) + allowance - blend) / _pull(t);
+      final d = arc + (needAt(point) + allowance - blend) / bezierPull(t);
       d1 = math.max(d1, d);
       d2 = math.max(d2, d);
     }
@@ -226,8 +226,9 @@ List<double> _needs(
 }
 
 /// How far the curve at [t] moves when both control points move one unit,
-/// `3t(1 - t)`.
-double _pull(double t) => 3 * t * (1 - t);
+/// `3t(1 - t)`. It peaks at the middle and is least over the middle half at
+/// its ends.
+double bezierPull(double t) => 3 * t * (1 - t);
 
 /// How much of the far end's height the curve at [t] takes before its
 /// control points rise, `3t² - 2t³`.

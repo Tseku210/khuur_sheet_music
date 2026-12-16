@@ -15,6 +15,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'bar_space.dart';
 import 'chords.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'style.dart';
@@ -73,13 +74,13 @@ final class BeamPlan {
   bool operator ==(Object other) =>
       other is BeamPlan &&
       other.stem == stem &&
-      _same(other.events, events) &&
-      _same(other.stems, stems) &&
+      sameList(other.events, events) &&
+      sameList(other.stems, stems) &&
       other.first == first &&
       other.last == last &&
       other.joins.length == joins.length &&
-      other.joins.indexed.every((row) => _same(row.$2, joins[row.$1])) &&
-      _same(other.boxes, boxes);
+      other.joins.indexed.every((row) => sameList(row.$2, joins[row.$1])) &&
+      sameList(other.boxes, boxes);
 
   @override
   int get hashCode => Object.hash(
@@ -90,9 +91,6 @@ final class BeamPlan {
     Object.hashAll(boxes),
   );
 }
-
-bool _same<T>(List<T> a, List<T> b) =>
-    a.length == b.length && a.indexed.every((item) => b[item.$1] == item.$2);
 
 /// The stem side of every beamed chord of [voice]. A group takes one side, the
 /// side most of its chords want by `stemSideFor`, and on a tie the side of the
@@ -115,7 +113,8 @@ Map<EventId, StemSide> beamStemSides(VoiceView voice, StaffView staff) {
       if (side == StemSide.up) {
         up++;
       }
-      final distance = _distanceFromMiddle(chord, staff, timed.onset);
+      final distance =
+          (stepSum(chord, staff, timed.onset) / chord.notes.length - 4).abs();
       if (distance > farthest) {
         farthest = distance;
         tieBreak = side;
@@ -132,15 +131,6 @@ Map<EventId, StemSide> beamStemSides(VoiceView voice, StaffView staff) {
     }
   }
   return sides;
-}
-
-double _distanceFromMiddle(ChordEvent chord, StaffView staff, Moment at) {
-  final clef = staff.source.clefAt(at);
-  var steps = 0;
-  for (final note in chord.notes) {
-    steps += clef.staffStepOf(staff.writtenPitches[note.id]!);
-  }
-  return (steps / chord.notes.length - 4).abs();
 }
 
 /// Clear space between a beam's inner edge and the grace notes under it,
@@ -234,30 +224,17 @@ BeamPlan planBeam(
         math.max(bottom, s.start),
       ),
   ];
+  BarAnchor anchor(PlacedChord placed, double x, double dy) =>
+      (slice: placed.slice, dx: x - xs[placed.slice], staff: staff, dy: dy);
   return BeamPlan(
     stem: stem,
     events: [for (final placed in chords) placed.plan.timed.ref],
     stems: [
       for (final (i, placed) in chords.indexed)
-        (
-          slice: placed.slice,
-          dx: stems[i].x - xs[placed.slice],
-          staff: staff,
-          dy: stems[i].start,
-        ),
+        anchor(placed, stems[i].x, stems[i].start),
     ],
-    first: (
-      slice: chords.first.slice,
-      dx: x0 - xs[chords.first.slice],
-      staff: staff,
-      dy: yFirst,
-    ),
-    last: (
-      slice: chords.last.slice,
-      dx: x1 - xs[chords.last.slice],
-      staff: staff,
-      dy: yLast,
-    ),
+    first: anchor(chords.first, x0, yFirst),
+    last: anchor(chords.last, x1, yLast),
     joins: group.joins,
     boxes: boxes,
   );

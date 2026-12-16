@@ -14,6 +14,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'bar_space.dart';
 import 'chords.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'ink.dart';
 import 'spacing.dart';
@@ -260,19 +261,14 @@ final class BarLyrics {
   @override
   bool operator ==(Object other) =>
       other is BarLyrics &&
-      other.syllables.length == syllables.length &&
-      syllables.indexed.every((item) => other.syllables[item.$1] == item.$2) &&
-      _sameMap(other.lanes, lanes) &&
-      _sameMap(other.voices, voices);
+      sameList(other.syllables, syllables) &&
+      sameMap(other.lanes, lanes) &&
+      sameMap(other.voices, voices);
 
   @override
   int get hashCode =>
       Object.hash(Object.hashAll(syllables), lanes.length, voices.length);
 }
-
-bool _sameMap<K, V>(Map<K, V> a, Map<K, V> b) =>
-    a.length == b.length &&
-    a.entries.every((entry) => b[entry.key] == entry.value);
 
 const BarLane _resting = (
   start: LaneStart.rest,
@@ -327,7 +323,7 @@ final class LyricCarry {
   @override
   bool operator ==(Object other) =>
       identical(other, this) ||
-      other is LyricCarry && _sameMap(other.open, open);
+      other is LyricCarry && sameMap(other.open, open);
 
   /// Order-free, and 0 for an empty carry, which is most of them. A system's
   /// key is hashed several times an update.
@@ -678,12 +674,7 @@ List<Drawable> placeLyrics(
             syllable.text,
             SpPoint(x, y),
             spec: spec,
-            bounds: Box(
-              x,
-              y - syllable.extent.ascent,
-              end,
-              y + syllable.extent.descent,
-            ),
+            bounds: syllable.extent.boxAt(x, y),
             ink: InkRole.lyric,
             owner: syllable.owner,
           ),

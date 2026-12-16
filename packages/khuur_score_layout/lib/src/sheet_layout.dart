@@ -8,6 +8,7 @@ import 'bar_space.dart' show Side;
 import 'breaking.dart';
 import 'chords.dart' show loneNote;
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'hit.dart';
 import 'ink.dart';
@@ -31,13 +32,13 @@ const Set<InkRole> _chordInk = {
 /// The box of what [ref] draws on the beat in [system]: its chord's heads,
 /// accidentals and dots, or its rest. A grace note's glyphs are the ones
 /// drawn below full size.
-Box? _onTheBeat(SystemLayout system, EventRef ref) => system
-    .drawablesOf(ElementOwner(ref))
-    .where(
-      (d) => _chordInk.contains(d.ink) && !(d is GlyphDraw && d.scale != 1),
-    )
-    .map((d) => d.bounds)
-    .fold<Box?>(null, (a, b) => a?.union(b) ?? b);
+Box? _onTheBeat(SystemLayout system, EventRef ref) => boundsOfAll(
+  system
+      .drawablesOf(ElementOwner(ref))
+      .where(
+        (d) => _chordInk.contains(d.ink) && !(d is GlyphDraw && d.scale != 1),
+      ),
+);
 
 /// A score laid out as a vertical stack of systems at one width, in staff
 /// spaces. The engine's only entry point.
@@ -540,10 +541,7 @@ final class SheetLayout {
     final index = systemOf(preview.at.measure);
     return index == null
         ? null
-        : previewIn(index, preview)
-              .map((drawable) => drawable.bounds)
-              .fold<Box?>(null, (a, b) => a?.union(b) ?? b)
-              ?.shift(0, tops[index]);
+        : boundsOfAll(previewIn(index, preview))?.shift(0, tops[index]);
   }
 
   /// The note of [preview] in the space of system [index]. The head comes
@@ -829,9 +827,7 @@ final class SheetLayout {
         for (final (index, plan) in breaks.plans.indexed)
           if (!oldKeys.contains(plan.key)) index,
       },
-      rebroke:
-          oldStarts.length != breaks.starts.length ||
-          breaks.starts.indexed.any((start) => oldStarts[start.$1] != start.$2),
+      rebroke: !sameList(oldStarts, breaks.starts),
     );
   }
 }

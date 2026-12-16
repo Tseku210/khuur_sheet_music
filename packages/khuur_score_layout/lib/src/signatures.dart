@@ -9,6 +9,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 
 import 'bar_space.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'ink.dart';
@@ -58,10 +59,7 @@ final class BarHead {
 
   @override
   bool operator ==(Object other) =>
-      other is BarHead &&
-      other.width == width &&
-      other.items.length == items.length &&
-      other.items.indexed.every((item) => items[item.$1] == item.$2);
+      other is BarHead && other.width == width && sameList(other.items, items);
 
   @override
   int get hashCode => Object.hash(width, items.length);
@@ -224,10 +222,7 @@ BarHead _beforeBarline(List<BarHead> clefs) {
   if (clefs.isEmpty) {
     return BarHead.none;
   }
-  final width = clefs.fold<double>(
-    0,
-    (width, clef) => math.max(width, clef.width),
-  );
+  final width = clefs.map((clef) => clef.width).fold<double>(0, math.max);
   return BarHead(
     items: [
       for (final clef in clefs)
@@ -246,10 +241,7 @@ BarHead _joined(List<List<BarHead>> groups, {required double repeat}) {
   final items = <HeadItem>[];
   var x = 0.0;
   for (final group in groups) {
-    final width = group.fold<double>(
-      0,
-      (width, piece) => math.max(width, piece.width),
-    );
+    final width = group.map((piece) => piece.width).fold<double>(0, math.max);
     if (width == 0) {
       continue;
     }
@@ -266,17 +258,6 @@ BarHead _joined(List<List<BarHead>> groups, {required double repeat}) {
     x += (x > 0 ? _headGap : 0) + repeat;
   }
   return x == 0 ? BarHead.none : BarHead(items: items, width: x + _headGap);
-}
-
-GlyphDraw _glyph(
-  Glyph glyph,
-  double x,
-  double y,
-  EngravingStyle style, {
-  required InkRole ink,
-  double scale = 1,
-}) {
-  return glyphAt(style.font, glyph, SpPoint(x, y), scale: scale, ink: ink);
 }
 
 /// The clef's glyph and the scale to draw it at. It is full size at the start
@@ -316,13 +297,15 @@ GlyphDraw _clefAt(
   required EngravingStyle style,
 }) {
   final (:glyph, :scale) = clefGlyph(clef, change: change);
-  return _glyph(
+  return glyphAt(
+    style.font,
     glyph,
-    left - style.font[glyph].box.left * scale,
-    yOfStep(2 * (clef.line - 1)),
-    style,
-    ink: InkRole.clef,
+    SpPoint(
+      left - style.font[glyph].box.left * scale,
+      yOfStep(2 * (clef.line - 1)),
+    ),
     scale: scale,
+    ink: InkRole.clef,
   );
 }
 
@@ -402,11 +385,10 @@ BarHead keySignatureItems(
     x += gap;
     items.add((
       staff: staff,
-      drawable: _glyph(
+      drawable: glyphAt(
+        style.font,
         glyph,
-        x,
-        yOfStep(step),
-        style,
+        SpPoint(x, yOfStep(step)),
         ink: InkRole.keySignature,
       ),
     ));
@@ -494,17 +476,21 @@ BarHead meterItems(
   ];
   double widthOf(List<Glyph> glyphs) =>
       glyphs.fold(0, (width, glyph) => width + style.font[glyph].advance);
-  final width = rows.fold<double>(
-    0,
-    (width, row) => math.max(width, widthOf(row.glyphs)),
-  );
+  final width = rows
+      .map((row) => widthOf(row.glyphs))
+      .fold<double>(0, math.max);
   final items = <HeadItem>[];
   for (final row in rows) {
     var x = (width - widthOf(row.glyphs)) / 2;
     for (final glyph in row.glyphs) {
       items.add((
         staff: staff,
-        drawable: _glyph(glyph, x, row.y, style, ink: InkRole.timeSignature),
+        drawable: glyphAt(
+          style.font,
+          glyph,
+          SpPoint(x, row.y),
+          ink: InkRole.timeSignature,
+        ),
       ));
       x += style.font[glyph].advance;
     }
@@ -702,38 +688,23 @@ List<Drawable> placeBarlines(
       repeatAlone(index) && bars[index].of.edges.repeatEnd != null;
   bool replaced(int index) =>
       repeatAlone(index) && bars[index].of.edges.end == Barline.regular;
+  void place(List<_Piece> pieces, double left) => drawables.addAll(
+    _placePieces(pieces, left, groups: groups, tops: tops, style: style),
+  );
   for (final (index, (of: (:edges, :head), :frame)) in bars.indexed) {
     if (edges.repeatStart && !(index > 0 && joined(index - 1))) {
-      drawables.addAll(
-        _placePieces(
-          _startRepeat,
-          frame.left + head - _headGap - startRepeatWidth(style),
-          groups: groups,
-          tops: tops,
-          style: style,
-        ),
+      place(
+        _startRepeat,
+        frame.left + head - _headGap - startRepeatWidth(style),
       );
     }
     if (joined(index)) {
-      drawables.addAll(
-        _placePieces(
-          _joinedRepeat,
-          bars[index + 1].frame.left - _piecesWidth(_joinedRepeat, style) / 2,
-          groups: groups,
-          tops: tops,
-          style: style,
-        ),
+      place(
+        _joinedRepeat,
+        bars[index + 1].frame.left - _piecesWidth(_joinedRepeat, style) / 2,
       );
     } else if (!replaced(index)) {
-      drawables.addAll(
-        _placePieces(
-          _endPieces(edges),
-          frame.barline,
-          groups: groups,
-          tops: tops,
-          style: style,
-        ),
-      );
+      place(_endPieces(edges), frame.barline);
     }
   }
   return drawables;
@@ -768,6 +739,9 @@ final class SystemLead {
 
   /// The same for every later system, with short names.
   final double indent;
+
+  /// x where the staves start on the first system or on a later one.
+  double indentOn({required bool first}) => first ? firstIndent : indent;
 
   /// The first and last staff index of each part.
   List<(int, int)> get groups => [
@@ -829,10 +803,7 @@ SystemLead systemLead(Score score, EngravingStyle style, TextMeasurer text) {
   }
   final braceRoom = _braceRoomOf(parts);
   double indentOf(Iterable<TextExtent> names) {
-    final widest = names.fold<double>(
-      0,
-      (widest, name) => math.max(widest, name.width),
-    );
+    final widest = names.map((name) => name.width).fold<double>(0, math.max);
     return (widest > 0 ? widest + _nameGap : 0) + braceRoom;
   }
 
@@ -854,7 +825,7 @@ List<Drawable> placeLead(
   required List<double> tops,
   required EngravingStyle style,
 }) {
-  final indent = first ? lead.firstIndent : lead.indent;
+  final indent = lead.indentOn(first: first);
   final spec = style.specOf(TextRole.partName);
   final nameRight = indent - lead.braceRoom - _nameGap;
   final drawables = <Drawable>[];

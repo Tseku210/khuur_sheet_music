@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:khuur_score_model/khuur_score_model.dart';
 
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'text.dart';
@@ -404,8 +405,7 @@ final class PolygonDraw extends Drawable {
   @override
   bool operator ==(Object other) =>
       other is PolygonDraw &&
-      other.points.length == points.length &&
-      other.points.indexed.every((point) => points[point.$1] == point.$2) &&
+      sameList(other.points, points) &&
       other.owner == owner &&
       other.ink == ink;
 

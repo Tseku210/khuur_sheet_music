@@ -24,6 +24,7 @@ import 'package:khuur_score_model/khuur_score_model.dart';
 import 'bar_space.dart';
 import 'chords.dart';
 import 'drawable.dart';
+import 'equality.dart';
 import 'geometry.dart';
 import 'glyphs.dart';
 import 'ink.dart';
@@ -482,7 +483,7 @@ List<BarItem> _hangEvent(
       ..addAll(_hangArticulations(event, chord, skyline, xs, font))
       ..addAll([
         for (final mark in event._stacked)
-          ..._hangOnChord(mark, skyline, chord, xs, font),
+          ..._hang(mark, skyline, event, xs, font),
       ]);
   }
   final fermata = event._fermata;
@@ -490,18 +491,7 @@ List<BarItem> _hangEvent(
     return items;
   }
   if (event.timed.event is! MeasureRest) {
-    return items..addAll(
-      _hang(
-        fermata,
-        skyline,
-        event.timed,
-        chord,
-        slice: event.slice,
-        staff: event.staff,
-        xs: xs,
-        font: font,
-      ),
-    );
+    return items..addAll(_hang(fermata, skyline, event, xs, font));
   }
   final row = fermata.row;
   final x = -(row.box.left + row.box.right) / 2;
@@ -577,13 +567,13 @@ double _centreOf(TimedEvent timed, PlacedChord? chord, SmuflFont font) {
 List<BarItem> _hang(
   _Hung mark,
   Skyline skyline,
-  TimedEvent timed,
-  PlacedChord? chord, {
-  required int slice,
-  required int staff,
-  required List<double> xs,
-  required SmuflFont font,
-}) {
+  EventMarks event,
+  List<double> xs,
+  SmuflFont font,
+) {
+  final timed = event.timed;
+  final chord = event.chord;
+  final slice = event.slice;
   final row = mark.row;
   final ink = _inkOf(timed, chord, font);
   final x = _centreOf(timed, chord, font) - (row.box.left + row.box.right) / 2;
@@ -596,25 +586,8 @@ List<BarItem> _hang(
     math.max(box.right, xs[slice] + ink.right),
   );
   skyline.add(box.shift(0, dy));
-  return row.items(slice, staff, x, dy);
+  return row.items(slice, event.staff, x, dy);
 }
-
-List<BarItem> _hangOnChord(
-  _Hung mark,
-  Skyline skyline,
-  PlacedChord chord,
-  List<double> xs,
-  SmuflFont font,
-) => _hang(
-  mark,
-  skyline,
-  chord.plan.timed,
-  chord,
-  slice: chord.slice,
-  staff: chord.staff,
-  xs: xs,
-  font: font,
-);
 
 /// Nearest the head first. A fermata is not here. [eventMarkItems] puts it
 /// outside every other mark of its event.
@@ -700,7 +673,7 @@ List<BarItem> _hangArticulations(
         (up ? step >= 1 : step <= 7);
     if (!inStaff) {
       step = null;
-      items.addAll(_hangOnChord(mark, skyline, chord, xs, font));
+      items.addAll(_hang(mark, skyline, event, xs, font));
       continue;
     }
     final box = mark.row.box;
@@ -995,42 +968,36 @@ List<_Wide> _directions(
   }
 
   final head = font[Glyph.noteheadBlack].box;
-  for (final direction in directions) {
-    if (direction is DynamicMark) {
-      final glyph = dynamicGlyph(direction.level);
-      final metrics = font[glyph];
-      final centre =
-          metrics.anchors[GlyphAnchor.opticalCenter]?.x ??
-          (metrics.box.left + metrics.box.right) / 2;
-      add(
-        _Row(font, ink: InkRole.dynamics)..glyph(glyph),
-        direction,
-        Side.below,
-        _Lane.dynamics,
-        x: (head.left + head.right) / 2 - centre,
-      );
-    }
+  for (final direction in directions.whereType<DynamicMark>()) {
+    final glyph = dynamicGlyph(direction.level);
+    final metrics = font[glyph];
+    final centre =
+        metrics.anchors[GlyphAnchor.opticalCenter]?.x ??
+        (metrics.box.left + metrics.box.right) / 2;
+    add(
+      _Row(font, ink: InkRole.dynamics)..glyph(glyph),
+      direction,
+      Side.below,
+      _Lane.dynamics,
+      x: (head.left + head.right) / 2 - centre,
+    );
   }
-  for (final direction in directions) {
-    if (direction is TextMark) {
-      add(
-        _Row(font, ink: InkRole.expression)
-          ..text(direction.text, style.specOf(TextRole.expression), text),
-        direction,
-        direction.above ? Side.above : Side.below,
-        direction.above ? _Lane.textAbove : _Lane.textBelow,
-      );
-    }
+  for (final direction in directions.whereType<TextMark>()) {
+    add(
+      _Row(font, ink: InkRole.expression)
+        ..text(direction.text, style.specOf(TextRole.expression), text),
+      direction,
+      direction.above ? Side.above : Side.below,
+      direction.above ? _Lane.textAbove : _Lane.textBelow,
+    );
   }
-  for (final direction in directions) {
-    if (direction is ChordSymbol) {
-      add(
-        _chordSymbol(direction, view, style, text),
-        direction,
-        Side.above,
-        _Lane.chordSymbols,
-      );
-    }
+  for (final direction in directions.whereType<ChordSymbol>()) {
+    add(
+      _chordSymbol(direction, view, style, text),
+      direction,
+      Side.above,
+      _Lane.chordSymbols,
+    );
   }
   return marks;
 }
@@ -1155,26 +1122,20 @@ List<_Wide> _systemMarks(
       add(_Row(font, ink: InkRole.navigation)..glyph(sign), _Hold.start);
     }
   }
-  for (final mark in column.navigation) {
-    final label = switch (mark) {
-      ToCoda() => mark.label,
-      Fine() => mark.label,
-      Jump() => mark.label,
-      Segno() || Coda() => null,
-    };
-    if (label != null) {
-      add(
-        _Row(font, ink: InkRole.navigation)
-          ..text(label, style.specOf(TextRole.navigation), text),
-        _Hold.end,
-        slice: times.length - 1,
-      );
-    }
-  }
-  if (plays != null) {
+  final labels = [
+    for (final mark in column.navigation)
+      ?switch (mark) {
+        ToCoda(:final label) ||
+        Fine(:final label) ||
+        Jump(:final label) => label,
+        Segno() || Coda() => null,
+      },
+    ?plays,
+  ];
+  for (final label in labels) {
     add(
       _Row(font, ink: InkRole.navigation)
-        ..text(plays, style.specOf(TextRole.navigation), text),
+        ..text(label, style.specOf(TextRole.navigation), text),
       _Hold.end,
       slice: times.length - 1,
     );
@@ -1262,8 +1223,7 @@ final class TupletStub {
       other is TupletStub &&
       other.first == first &&
       other.last == last &&
-      other.digits.length == digits.length &&
-      other.digits.indexed.every((digit) => digits[digit.$1] == digit.$2) &&
+      sameList(other.digits, digits) &&
       other.bracket == bracket &&
       other.side == side;
 
@@ -1398,7 +1358,7 @@ List<TupletStub> tupletStubs(
           TupletBracket.shown => true,
           TupletBracket.hidden => false,
           TupletBracket.auto => !voice.beams.any(
-            (group) => _sameEvents(group.events, tuplet.events),
+            (group) => sameList(group.events, tuplet.events),
           ),
         },
         side: side,
@@ -1407,9 +1367,6 @@ List<TupletStub> tupletStubs(
   }
   return stubs;
 }
-
-bool _sameEvents(List<EventId> a, List<EventId> b) =>
-    a.length == b.length && a.indexed.every((id) => b[id.$1] == id.$2);
 
 /// The number centred between the ends, held inside a squeezed bar, and
 /// the bracket as two lines with hooks, `tupletBracketThickness` thick,
