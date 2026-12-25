@@ -38,8 +38,8 @@ final class _PendingGrace {
   /// The chord of its voice that ends where it stands, or null.
   final ChordRecord? follows;
 
-  /// Whether a slur starts on it.
-  bool startsSlur = false;
+  /// The numbers of the slurs that start on it.
+  final slurStarts = <String>{};
 
   final _marks = <void Function(EventRecord)>[];
   ChordRecord? _principal;
@@ -545,16 +545,23 @@ extension on _BarReader {
     }
     pending.record.notes.add(_tone(note, marks));
     pending.mark(_lineMarks(marks, index));
-    bool slurs(String type) => marks.any(
-      (mark) => mark.name.local == 'slur' && mark.getAttribute('type') == type,
+    pending.slurStarts.addAll(_slurNumbers(marks, 'start'));
+    final stops = _slurNumbers(marks, 'stop').where(
+      (number) =>
+          !lane.graces.any((grace) => grace.slurStarts.contains(number)),
     );
-    pending.startsSlur |= slurs('start');
-    if (slurs('stop') &&
-        pending.follows != null &&
-        !lane.graces.any((grace) => grace.startsSlur)) {
+    if (pending.follows case final chord?
+        when stops.any(chord.slurStarts.contains)) {
       lane.endOnLastChord();
     }
   }
+
+  /// The numbers of the slurs that [marks] start or stop, as [type] says.
+  Iterable<String> _slurNumbers(List<XmlElement> marks, String type) => [
+    for (final mark in marks)
+      if (mark.name.local == 'slur' && mark.getAttribute('type') == type)
+        mark.getAttribute('number') ?? '1',
+  ];
 
   List<XmlElement> _notations(XmlElement note) => [
     for (final notations in note.findElements('notations'))
@@ -567,6 +574,7 @@ extension on _BarReader {
     final marks = _notations(note);
     final head = _tone(note, marks);
     chord.notes.add(head);
+    chord.slurStarts.addAll(_slurNumbers(marks, 'start'));
     final ornaments = [
       for (final mark in marks)
         if (mark.name.local == 'ornaments') ...mark.childElements,

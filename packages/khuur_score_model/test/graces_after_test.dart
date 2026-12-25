@@ -237,6 +237,31 @@ void main() {
       expect(score.spanners, isEmpty);
     });
 
+    test('a grace that ends a slur from an earlier chord, or another slur than '
+        'the one its chord starts, leads into the next chord', () {
+      String quarter(String step, [String notations = '']) => written(
+        step,
+        notations,
+      ).replaceAll('<duration>8', '<duration>4').replaceAll('half', 'quarter');
+      const otherStart = '<slur type="start" number="2"/>';
+      for (final notations in ['', otherStart]) {
+        final score = scoreFromMusicXml(
+          file(
+            quarter('C', slurStart) +
+                quarter('D', notations) +
+                graceNote('F', slurStop) +
+                quarter('E'),
+          ),
+        );
+
+        expect(graced(score).take(3), [
+          ('', 'C5', ''),
+          ('', 'D5', ''),
+          ('F5', 'E5', ''),
+        ]);
+      }
+    });
+
     test('graces with a slur of their own lead into the next chord', () {
       final score = scoreFromMusicXml(
         file(
