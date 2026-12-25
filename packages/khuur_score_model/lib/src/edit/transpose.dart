@@ -115,23 +115,26 @@ _Result _transpose(
       }
     }
   }
-  final graces = <EventId, Seq<GraceChord>>{};
-  for (final timed in graced) {
-    final chord = timed.event as ChordEvent;
-    final repitched = [
-      for (final grace in chord.graces)
+  Seq<GraceChord> repitched(Seq<GraceChord> graces) {
+    final moved = [
+      for (final grace in graces)
         switch (pitched(grace.notes)) {
           final notes when identical(notes, grace.notes) => grace,
-          final notes => GraceChord(
-            id: grace.id,
-            kind: grace.kind,
-            value: grace.value,
-            notes: notes,
-          ),
+          final notes => grace.copyWith(notes: notes),
         },
     ];
-    if (!_same(repitched, chord.graces)) {
-      graces[chord.id] = Seq(repitched);
+    return _same(moved, graces) ? graces : Seq(moved);
+  }
+
+  final ornamented =
+      <EventId, ({Seq<GraceChord> before, Seq<GraceChord> after})>{};
+  for (final timed in graced) {
+    final chord = timed.event as ChordEvent;
+    final before = repitched(chord.graces);
+    final after = repitched(chord.gracesAfter);
+    if (!identical(before, chord.graces) ||
+        !identical(after, chord.gracesAfter)) {
+      ornamented[chord.id] = (before: before, after: after);
       touched[chord.id] = timed;
     }
   }
@@ -146,7 +149,8 @@ _Result _transpose(
         chord,
         chord.copyWith(
           notes: pitched(chord.notes),
-          graces: graces[chord.id],
+          graces: ornamented[chord.id]?.before,
+          gracesAfter: ornamented[chord.id]?.after,
         ),
         byIn(bar),
         key: score.measures[bar].key,
@@ -201,8 +205,9 @@ Pitch? _lowestPitch(ChordEvent chord) => switch (chord.notes.first) {
 };
 
 Iterable<PitchedNote> _graceNotes(TimedEvent timed) => [
-  if (timed.event case ChordEvent(:final graces))
-    for (final grace in graces) ...grace.notes.whereType<PitchedNote>(),
+  if (timed.event case ChordEvent(:final graces, :final gracesAfter))
+    for (final grace in graces.followedBy(gracesAfter))
+      ...grace.notes.whereType<PitchedNote>(),
 ];
 
 /// Where a staff step of [by] puts each picked head and each grace of the
@@ -263,7 +268,7 @@ Map<NoteId, Pitch> _stepped(
         to++;
       }
       final together = ordered.sublist(from, to);
-      for (final (:onset, :note, grace: _) in together) {
+      for (final (:onset, :note, side: _) in together) {
         final chain = chains[note.id];
         if (chain == null) {
           continue;
@@ -277,7 +282,7 @@ Map<NoteId, Pitch> _stepped(
           moved[link.note.id] = landed;
         }
       }
-      for (final (:onset, :note, grace: _) in together) {
+      for (final (:onset, :note, side: _) in together) {
         if (note is! PitchedNote) {
           continue;
         }

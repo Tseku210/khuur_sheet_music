@@ -1,3 +1,9 @@
+## 0.9.0
+* `ChordEvent` gains `gracesAfter`, the grace chords played at the end of the chord. `AddGrace` takes a `side`, `GraceSide.before` by default or `GraceSide.after`, and adds the grace after those already on that side. `RemoveGraces` takes a `side` too, and without one it still removes every grace of the chord. A split, a paste, a transposition and the other edits keep the graces of both sides, and a chord split across a barline keeps those after it on its last piece.
+* `PlaybackCompiler` plays the graces after a chord at its end, a 64th each and together at most half of what the chord's own graces leave of it, and the next chord starts on time. On a trilled chord they end the trill. A chord that ties on is not shortened, and they sound over it.
+* The JSON format writes them as `"gracesAfter"` only when a chord has some, and its version does not change. An app on 0.8 reads such a file, and drops them when it saves the score again.
+* `scoreToMusicXml` writes the graces after a chord behind it, with a slur from the chord to the last of them, because MusicXML has no other sign that a grace belongs to the chord before it. `scoreFromMusicXml` reads graces up to one that a slur from the chord before them stops on as graces after that chord, and so graces with a rest or the end of the bar after them. Before, the first kind went to the next chord, and the second was dropped.
+
 ## 0.8.1
 * `PlaybackCompiler` trills on through a tie from a trilled chord that lands in another voice of its staff, also when that voice plays the tied tone earlier in the bar. Before, the earlier note took the trill, and the note the tie lands on played plain.
 * `scoreFromMusicXml` refuses a `<chord/>` note that follows a `<backup>` or a `<forward>` with a `ScoreFormatException`, as it refuses one that follows a rest. Before, the note joined the chord written before the move, in that chord's voice and at its time, whatever voice the note named.

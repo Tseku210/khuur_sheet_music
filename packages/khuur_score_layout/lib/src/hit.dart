@@ -19,6 +19,7 @@ final class SheetHit {
     required this.voice,
     required this.at,
     required this.staffStep,
+    this.side = GraceSide.before,
     this.target,
   });
 
@@ -43,6 +44,11 @@ final class SheetHit {
   /// staff continue the count, so ledger positions are reachable. A
   /// one-line staff uses the same steps, with its line at step 4.
   final int staffStep;
+
+  /// The side of a note at [at] the tap is on: after it right of the middle
+  /// of its head, else before it. [at] alone cannot tell, because a tap near
+  /// a note, or on it, has the note's onset. An `AddGrace` can take it.
+  final GraceSide side;
 
   /// The note, event or spanner drawn within a finger's reach of the tap,
   /// if any. A notehead gives a NoteRef, a rest, stem or flag gives an
@@ -249,6 +255,14 @@ List<Moment> entryPoints(
           point,
   ]..sort((a, b) => a.compareTo(b));
 }
+
+/// The side of a note at [at] in [bar] that a tap at [x] is on (see
+/// [SheetHit.side]). A black head's middle stands for that of every head.
+GraceSide sideAt(PlacedBar bar, Moment at, double x) =>
+    x > bar.time.xAt(at) + _halfHead ? GraceSide.after : GraceSide.before;
+
+/// Half the width of a black notehead, in staff spaces.
+const double _halfHead = 0.6;
 
 /// The moment a tap at [x] in [bar] means for entry in [voice].
 ///

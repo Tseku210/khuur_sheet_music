@@ -326,6 +326,7 @@ ChordEvent chordOf(
   AccidentalRequest accidental = AccidentalRequest.auto,
   BeamMode beam = BeamMode.auto,
   List<GraceChord> graces = const [],
+  List<GraceChord> gracesAfter = const [],
 }) {
   final names = pitches.split(' ');
   return ChordEvent(
@@ -333,6 +334,7 @@ ChordEvent chordOf(
     value: value,
     beam: beam,
     graces: Seq(graces),
+    gracesAfter: Seq(gracesAfter),
     notes: Seq([
       for (var i = 0; i < names.length; i++)
         PitchedNote(

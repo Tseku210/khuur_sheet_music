@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-The repository is a pub workspace of three packages: `khuur_sheet_music` at version 0.9.0, `khuur_score_model` at version 0.8.1 and `khuur_score_layout` at version 0.9.0. Each is released on its own, so their versions can differ. The root package is the Flutter library. The two packages under `packages/` are pure Dart.
+The repository is a pub workspace of three packages: `khuur_sheet_music` at version 0.10.0, `khuur_score_model` at version 0.9.0 and `khuur_score_layout` at version 0.10.0. Each is released on its own, so their versions can differ. The root package is the Flutter library. The two packages under `packages/` are pure Dart.
 
 | Package | Kind | Holds | Depends on |
 | --- | --- | --- | --- |

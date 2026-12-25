@@ -767,6 +767,39 @@ void main() {
     });
   });
 
+  test('a tap and an entry tell the side of the head they are on, also on a '
+      'grace', () {
+    final layout = barSheet([
+      chordOf(
+        1,
+        'E4',
+        graces: [graceOf(5, 'D4')],
+        gracesAfter: [graceOf(6, 'F4')],
+      ),
+    ]);
+    final system = layout.systemAt(0);
+    final heads = [
+      for (final draw in system.drawables.whereType<GlyphDraw>())
+        if (draw.ink == InkRole.notehead) draw.bounds,
+    ]..sort((a, b) => a.left.compareTo(b.left));
+    final [before, head, after] = heads;
+    for (final (x, side) in [
+      (centreOf(before).x, GraceSide.before),
+      (head.left + 0.2, GraceSide.before),
+      (head.right - 0.2, GraceSide.after),
+      (centreOf(after).x, GraceSide.after),
+    ]) {
+      final point = sheetPoint(layout, 0, SpPoint(x, centreOf(head).y));
+
+      final tap = layout.hitTest(point, reach: 1)!;
+      expect(tap.target, isA<ElementOwner>(), reason: '$x');
+      expect(tap.side, side, reason: '$x');
+    }
+    final right = SpPoint(head.right - 0.2, centreOf(head).y);
+    final entry = layout.entryAt(sheetPoint(layout, 0, right))!;
+    expect((entry.at.offset, entry.side), (Moment.zero, GraceSide.after));
+  });
+
   group('an entry at a point', () {
     test('on a rest drawn in the middle of its bar is where the point is and '
         'has no target, where a tap there is at the start of the bar', () {

@@ -643,7 +643,11 @@ CurveDraw graceTie(
 ///
 /// What follows describes a slur below, where [from] and [to] are lowest
 /// heads. A slur above is its mirror image: [from] and [to] are highest
-/// heads, and every "under" and "lower" reads "over" and "higher".
+/// heads, and every "under" and "lower" reads "over" and "higher". What
+/// follows also takes [graces] to be before the principal. The slur to the
+/// last grace after one is the mirror image: [from] is that grace's head,
+/// and every "left" reads "right", with an up stem or dots at the head's
+/// right.
 ///
 /// It starts [_graceSlurDrop] spaces under [from], the first grace's lowest
 /// head, a little right of its middle, and lower where that would put its
@@ -651,8 +655,8 @@ CurveDraw graceTie(
 /// which lie under that head, or of [ink]: then it starts that far under the
 /// line. It ends
 /// [_graceSlurEndGap] left of [to], the principal's lowest head, or of what
-/// stands at that head's left or under it: a down stem whose left edge is
-/// [stemLeft], or accidentals or ledger lines whose left edge is [before].
+/// stands at that head's left or under it, a down stem, accidentals or ledger
+/// lines, whose left edges are [beside].
 /// It ends a little below the head's middle, or, to a higher principal,
 /// rising no more than the pitch does.
 ///
@@ -685,9 +689,9 @@ CurveDraw graceTie(
 CurveDraw graceSlur(
   Box from,
   Box to, {
+  required GraceSide graces,
   required Side side,
-  required double? stemLeft,
-  required double? before,
+  required List<double> beside,
   required List<Box> heads,
   required List<Box> under,
   required List<Drawable> ink,
@@ -697,29 +701,41 @@ CurveDraw graceSlur(
   required EngravingStyle style,
 }) {
   // A slur above is planned below in the mirror image and turned back
-  // over.
+  // over, and one to graces after the principal is planned from right to
+  // left and turned back.
   final above = side == Side.above;
-  SpPoint turned(SpPoint at) => above ? SpPoint(at.x, -at.y) : at;
-  Box box(Box of) => above ? Box(of.left, -of.bottom, of.right, -of.top) : of;
+  final after = graces == GraceSide.after;
+  SpPoint turned(SpPoint at) =>
+      SpPoint(after ? -at.x : at.x, above ? -at.y : at.y);
+  Box box(Box of) {
+    final (left, right) = after ? (-of.right, -of.left) : (of.left, of.right);
+    return above
+        ? Box(left, -of.bottom, right, -of.top)
+        : Box(left, of.top, right, of.bottom);
+  }
+
   final below = _graceSlurBelow(
     box(from),
     box(to),
-    stemLeft: stemLeft,
-    before: before,
+    beside: [for (final x in beside) after ? -x : x],
     heads: heads.map(box).toList(),
     under: under.map(box).toList(),
     ink: ink,
     ledgers: ledgers,
     turned: turned,
+    turnedBox: box,
     arching: arching,
     owner: owner,
     style: style,
   );
+  final (start, control1, control2, end) = after
+      ? (below.end, below.control2, below.control1, below.start)
+      : (below.start, below.control1, below.control2, below.end);
   return CurveDraw(
-    start: turned(below.start),
-    control1: turned(below.control1),
-    control2: turned(below.control2),
-    end: turned(below.end),
+    start: turned(start),
+    control1: turned(control1),
+    control2: turned(control2),
+    end: turned(end),
     endThickness: below.endThickness,
     midThickness: below.midThickness,
     ink: below.ink,
@@ -728,18 +744,18 @@ CurveDraw graceSlur(
 }
 
 /// The grace slur below [from] and [to] (see [graceSlur]). [ink] and
-/// [ledgers] are read through [turned], which mirrors a point when the slur
-/// drawn is the mirror image of this one.
+/// [ledgers] are read through [turned] and [turnedBox], which mirror a point
+/// and a box when the slur drawn is a mirror image of this one.
 CurveDraw _graceSlurBelow(
   Box from,
   Box to, {
-  required double? stemLeft,
-  required double? before,
+  required List<double> beside,
   required List<Box> heads,
   required List<Box> under,
   required List<Drawable> ink,
   required List<LineDraw> ledgers,
   required SpPoint Function(SpPoint) turned,
+  required Box Function(Box) turnedBox,
   required bool arching,
   required Owner owner,
   required EngravingStyle style,
@@ -761,15 +777,15 @@ CurveDraw _graceSlurBelow(
   ]..sort((a, b) => a.y.compareTo(b.y));
   for (final (:line, :y) in nearestFirst) {
     final room = _graceSlurClearance + (line.thickness + endThickness) / 2;
+    final bounds = turnedBox(line.bounds);
     if ((y - startY).abs() < room &&
-        startX > line.bounds.left - room &&
-        startX < line.bounds.right + room) {
+        startX > bounds.left - room &&
+        startX < bounds.right + room) {
       startY = y + room;
     }
   }
   final start = SpPoint(startX, startY);
-  final endX =
-      [to.left, ?stemLeft, ?before].reduce(math.min) - _graceSlurEndGap;
+  final endX = [to.left, ...beside].reduce(math.min) - _graceSlurEndGap;
   CurveDraw curve(double endY, double deeper) {
     final end = SpPoint(endX, endY);
     final dx = end.x - start.x;

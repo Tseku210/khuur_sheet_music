@@ -106,7 +106,7 @@ final class PlaybackCompiler {
   /// hold it, or at the start of the window after, the next bar played.
   /// Null when the next chord has no graces or one lone appoggiatura,
   /// which leans on its own beat, when a rest or a gap comes first, or when
-  /// [chord] ties on.
+  /// [chord] ties on or has graces after it.
   (int, _Chord)? _gracedAfter(
     _Chord chord,
     List<_Window> windows,
@@ -117,7 +117,8 @@ final class PlaybackCompiler {
   ) {
     final TimedEvent(:onset, :duration, :voice, ref: EventRef(:staff)) =
         chord.timed;
-    if (chord.event.notes.any((note) => note.tie)) {
+    if (chord.event.gracesAfter.isNotEmpty ||
+        chord.event.notes.any((note) => note.tie)) {
       return null;
     }
     final end = onset + duration;

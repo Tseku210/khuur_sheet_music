@@ -31,10 +31,33 @@ final class _LastMove extends _Last {
 /// A grace chord waiting for its principal chord. Its line ends wait with
 /// it, since they attach to that chord.
 final class _PendingGrace {
-  _PendingGrace(this.record);
+  _PendingGrace(this.record, {required this.follows});
 
   final GraceRecord record;
-  final marks = <void Function(EventRecord)>[];
+
+  /// The chord of its voice that ends where it stands, or null.
+  final ChordRecord? follows;
+
+  /// The numbers of the slurs that start on it.
+  final slurStarts = <String>{};
+
+  final _marks = <void Function(EventRecord)>[];
+  ChordRecord? _principal;
+
+  void mark(Iterable<void Function(EventRecord)> marks) {
+    if (_principal case final chord?) {
+      for (final emit in marks) {
+        emit(chord);
+      }
+    } else {
+      _marks.addAll(marks);
+    }
+  }
+
+  void landOn(ChordRecord chord) {
+    _principal = chord;
+    mark(_marks);
+  }
 }
 
 /// A tuplet whose members are still being read.
@@ -225,7 +248,9 @@ extension on _BarReader {
     final id = EventId(part.ids.take());
     final EventRecord event;
     if (rest != null) {
-      lane.graces.clear();
+      lane
+        ..endOnLastChord()
+        ..lastChord = null;
       event = RestRecord(
         onset: onset,
         end: end,
@@ -254,11 +279,11 @@ extension on _BarReader {
         graces: [for (final grace in lane.graces) grace.record],
       );
       for (final grace in lane.graces) {
-        for (final emit in grace.marks) {
-          emit(chord);
-        }
+        grace.landOn(chord);
       }
-      lane.graces.clear();
+      lane
+        ..graces.clear()
+        ..lastChord = chord;
       if (part.joins case final joins?) {
         final beam = note
             .findElements('beam')
@@ -490,14 +515,18 @@ extension on _BarReader {
     }
   }
 
+  /// Reads a grace [note]. As in MuseScore, graces belong to the chord they
+  /// lead into, except those up to one that a slur from the chord before them
+  /// stops on, and those with a rest or the end of the bar after them, which
+  /// end the chord before them.
   void _grace(XmlElement note, XmlElement grace, int index) {
     if (note.getElement('cue') != null || note.getElement('rest') != null) {
       return;
     }
     final marks = _notations(note);
+    final lane = _laneOf(note);
     var pending = note.getElement('chord') == null ? null : lastGrace;
     if (pending == null) {
-      final lane = _laneOf(note);
       final type = note.getElement('type');
       pending = _PendingGrace(
         GraceRecord(
@@ -509,13 +538,30 @@ extension on _BarReader {
               ? NoteValue.eighth
               : _value(type, note.findElements('dot').length),
         ),
+        follows: lane.lastChord?.end == cursor ? lane.lastChord : null,
       );
       lane.graces.add(pending);
       lastGrace = pending;
     }
     pending.record.notes.add(_tone(note, marks));
-    pending.marks.addAll(_lineMarks(marks, index));
+    pending.mark(_lineMarks(marks, index));
+    pending.slurStarts.addAll(_slurNumbers(marks, 'start'));
+    final stops = _slurNumbers(marks, 'stop').where(
+      (number) =>
+          !lane.graces.any((grace) => grace.slurStarts.contains(number)),
+    );
+    if (pending.follows case final chord?
+        when stops.any(chord.slurStarts.contains)) {
+      lane.endOnLastChord();
+    }
   }
+
+  /// The numbers of the slurs that [marks] start or stop, as [type] says.
+  Iterable<String> _slurNumbers(List<XmlElement> marks, String type) => [
+    for (final mark in marks)
+      if (mark.name.local == 'slur' && mark.getAttribute('type') == type)
+        mark.getAttribute('number') ?? '1',
+  ];
 
   List<XmlElement> _notations(XmlElement note) => [
     for (final notations in note.findElements('notations'))
@@ -528,6 +574,7 @@ extension on _BarReader {
     final marks = _notations(note);
     final head = _tone(note, marks);
     chord.notes.add(head);
+    chord.slurStarts.addAll(_slurNumbers(marks, 'start'));
     final ornaments = [
       for (final mark in marks)
         if (mark.name.local == 'ornaments') ...mark.childElements,

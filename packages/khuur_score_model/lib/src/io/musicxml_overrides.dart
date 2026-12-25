@@ -57,19 +57,15 @@ Score withOverrides(Score score, DocumentRecord document) {
         DrumNote() => note,
       },
   ]);
+  Seq<GraceChord> graces(Seq<GraceChord> graces) => Seq([
+    for (final grace in graces) grace.copyWith(notes: notes(grace.notes)),
+  ]);
   Content content(Content item) => switch (item) {
     ChordEvent() => item.copyWith(
       beam: beams[item.id],
       notes: notes(item.notes),
-      graces: Seq([
-        for (final grace in item.graces)
-          GraceChord(
-            id: grace.id,
-            kind: grace.kind,
-            value: grace.value,
-            notes: notes(grace.notes),
-          ),
-      ]),
+      graces: graces(item.graces),
+      gracesAfter: graces(item.gracesAfter),
     ),
     RestEvent() || MeasureRest() => item,
     Tuplet() => Tuplet(

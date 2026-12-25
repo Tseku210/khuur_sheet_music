@@ -421,6 +421,16 @@ final class _Decoder {
     return accidental?.accidental;
   }
 
+  Seq<GraceChord> _graces(_In? json, Instrument instrument) => Seq([
+    for (final grace in json?.list ?? const <_In>[])
+      GraceChord(
+        id: _event(grace['id']),
+        kind: grace['kind'].name(GraceKind.values),
+        value: grace['value'].noteValue,
+        notes: _heads(grace['notes'], instrument),
+      ),
+  ]);
+
   ChordEvent _chord(_In json, Instrument instrument) => ChordEvent(
     id: _event(json['chord']),
     value: json['value'].noteValue,
@@ -430,15 +440,8 @@ final class _Decoder {
     ornamentAbove: _ornamentAccidental(json, 'ornamentAbove'),
     ornamentBelow: _ornamentAccidental(json, 'ornamentBelow'),
     bowing: json.maybe('bowing')?.name(Bowing.values),
-    graces: Seq([
-      for (final grace in json.maybe('graces')?.list ?? const <_In>[])
-        GraceChord(
-          id: _event(grace['id']),
-          kind: grace['kind'].name(GraceKind.values),
-          value: grace['value'].noteValue,
-          notes: _heads(grace['notes'], instrument),
-        ),
-    ]),
+    graces: _graces(json.maybe('graces'), instrument),
+    gracesAfter: _graces(json.maybe('gracesAfter'), instrument),
     stem: json.maybe('stem')?.name(StemDirection.values) ?? StemDirection.auto,
     beam: json.maybe('beam')?.name(BeamMode.values) ?? BeamMode.auto,
     tremolo:

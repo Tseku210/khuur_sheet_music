@@ -454,18 +454,14 @@ List<({Moment offset, List<Content> items})> _runs(
 /// it. Ids are kept.
 Content _withHeads(Content item, Note Function(Note note) head) {
   Seq<Note> heads(Seq<Note> notes) => Seq(notes.map(head));
+  Seq<GraceChord> changed(Seq<GraceChord> graces) => Seq([
+    for (final grace in graces) grace.copyWith(notes: heads(grace.notes)),
+  ]);
   return switch (item) {
-    ChordEvent(:final graces) => item.copyWith(
+    ChordEvent() => item.copyWith(
       notes: heads(item.notes),
-      graces: Seq([
-        for (final grace in graces)
-          GraceChord(
-            id: grace.id,
-            kind: grace.kind,
-            value: grace.value,
-            notes: heads(grace.notes),
-          ),
-      ]),
+      graces: changed(item.graces),
+      gracesAfter: changed(item.gracesAfter),
     ),
     RestEvent() || MeasureRest() => item,
     Tuplet(:final members) => _refill(item, [
@@ -480,19 +476,16 @@ Content _reminted(Content item, _Ids ids, Map<NoteId, NoteId> heads) {
   Seq<Note> notes(Seq<Note> notes) => Seq([
     for (final note in notes) note.copyWith(id: heads[note.id] = ids.note()),
   ]);
+  Seq<GraceChord> copies(Seq<GraceChord> graces) => Seq([
+    for (final grace in graces)
+      grace.copyWith(id: ids.event(), notes: notes(grace.notes)),
+  ]);
   return switch (item) {
-    ChordEvent(:final graces) => item.copyWith(
+    ChordEvent() => item.copyWith(
       id: ids.event(),
       notes: notes(item.notes),
-      graces: Seq([
-        for (final grace in graces)
-          GraceChord(
-            id: ids.event(),
-            kind: grace.kind,
-            value: grace.value,
-            notes: notes(grace.notes),
-          ),
-      ]),
+      graces: copies(item.graces),
+      gracesAfter: copies(item.gracesAfter),
     ),
     RestEvent(:final value, :final articulations, :final hidden) => RestEvent(
       id: ids.event(),

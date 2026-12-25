@@ -1,3 +1,8 @@
+## 0.10.0
+* The graces after a chord (`ChordEvent.gracesAfter`) are drawn right of it, past its dots and flag, with the beams, slashes and accidentals of those before it. Their slur is the mirror image of the one before: it starts just right of the chord's head and ends under the last grace. Spacing makes room for them, and a beam over the chord and the next one stays clear of them. `ChordPlan.gracesAfter` gives them.
+* `SheetHit` gains `side`, the side of the note at its time that the tap is on: `GraceSide.after` right of the middle of the head, else `GraceSide.before`. The time alone cannot tell, because a tap near a note has the note's onset. `AddGrace` can take it.
+* Depends on `khuur_score_model` 0.9.0.
+
 ## 0.9.0
 * Grace notes of an eighth or shorter that stand next to each other share one beam, as MuseScore 4 beams them. The beam has as many lines as the graces have flags, joined and hooked by the rule of a normal beam, and is drawn at the grace scale, never snapped to the staff lines. A quarter or longer grace breaks the group. A grace outside a group keeps its flag. Before, every grace had its own flag.
 * In a beamed group only the first grace can have a slash, and only when it is an acciaccatura. The slash crosses its stem and the beam near the stem's tip, slanted from MuseScore 4's 40 degrees by half the beam's slant. It reaches from under the beam to over it and stops short of the next stem, so it is steeper where the graces stand close. A lone acciaccatura keeps its slash through the stem and flag, and an appoggiatura has none.

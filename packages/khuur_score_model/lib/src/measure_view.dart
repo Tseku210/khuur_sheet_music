@@ -247,20 +247,26 @@ List<TupletView> _tuplets(
 }
 
 /// One note head as the accidental rules read it, with its chord's `onset`
-/// in the bar and whether it is a `grace` note.
-typedef AccidentalHead = ({Moment onset, bool grace, Note note});
+/// in the bar and, for a grace note, the `side` of that chord it is on.
+typedef AccidentalHead = ({Moment onset, GraceSide? side, Note note});
 
 /// Every note head of a staff's [lanes], each lane's events in time order,
 /// graces included.
 List<AccidentalHead> accidentalHeads(Iterable<List<TimedEvent>> lanes) => [
   for (final events in lanes)
     for (final timed in events)
-      if (timed.event case ChordEvent(:final graces, :final notes)) ...[
+      if (timed.event case ChordEvent(
+        :final graces,
+        :final notes,
+        :final gracesAfter,
+      )) ...[
         for (final grace in graces)
           for (final note in grace.notes)
-            (onset: timed.onset, grace: true, note: note),
-        for (final note in notes)
-          (onset: timed.onset, grace: false, note: note),
+            (onset: timed.onset, side: GraceSide.before, note: note),
+        for (final note in notes) (onset: timed.onset, side: null, note: note),
+        for (final grace in gracesAfter)
+          for (final note in grace.notes)
+            (onset: timed.onset, side: GraceSide.after, note: note),
       ],
 ];
 
@@ -282,11 +288,17 @@ bool holdsAlteration(AccidentalRequest request, {required bool tiedIn}) =>
     request != AccidentalRequest.never &&
     (request != AccidentalRequest.auto || !tiedIn);
 
+int _order(GraceSide? side) => switch (side) {
+  GraceSide.before => 0,
+  null => 1,
+  GraceSide.after => 2,
+};
+
 /// The accidental each of [heads] prints, given [written] pitches, the
 /// notes [tiedIn] from the bar before, and the staff's [key].
 ///
-/// Heads are read in time order, grace notes before the chords they
-/// ornament. An alteration holds at its written staff position until the
+/// Heads are read in time order, grace notes before or after the chords
+/// they ornament. An alteration holds at its written staff position until the
 /// barline. A note tied in from the previous bar prints nothing and leaves
 /// the state alone, so the next note at that position reprints.
 ///
@@ -304,7 +316,7 @@ Map<NoteId, AccidentalMark> foldAccidentals(
     if (byOnset != 0) {
       return byOnset;
     }
-    return a.grace == b.grace ? 0 : (a.grace ? -1 : 1);
+    return _order(a.side).compareTo(_order(b.side));
   });
   var inForce = Alterations(key);
   final marks = <NoteId, AccidentalMark>{};

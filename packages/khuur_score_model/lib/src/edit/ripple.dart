@@ -944,7 +944,8 @@ List<_Placed> _spliced(
   return out;
 }
 
-/// The last [span] of [placed] as a new item of its kind.
+/// The last [span] of [placed] as a new item of its kind. The head it is cut
+/// from keeps a chord's graces, those after it too.
 _Placed _tail(
   _Placed placed,
   Length span,
@@ -956,7 +957,15 @@ _Placed _tail(
     MeasureRest() => MeasureRest(id: ids.event(), span: span),
     final Event event &&
         (ChordEvent(:final value) || RestEvent(:final value)) =>
-      _piece(event, value, ids, first: false, tied: false),
+      _piece(
+        event is ChordEvent
+            ? event.copyWith(gracesAfter: const Seq.empty())
+            : event,
+        value,
+        ids,
+        first: false,
+        tied: false,
+      ),
     Tuplet() => throw StateError('a tuplet is never cut'),
   };
   if ((placed.item, item) case (ChordEvent(:final id), final Event piece)) {

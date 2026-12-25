@@ -211,6 +211,28 @@ void main() {
         }
       });
 
+      test('a beam stays clear of a grace after each chord but the last', () {
+        final layout = layoutOf(
+          barOf([
+            for (final (i, pitch) in ['C5', 'D5', 'E5', 'F5'].indexed)
+              chordOf(
+                1 + 2 * i,
+                pitch,
+                value: sixteenth,
+                gracesAfter: [graceOf(2 + 2 * i, 'F4')],
+              ),
+            restOf(20, dottedHalf),
+          ]),
+        );
+
+        for (final stretch in [0.0, 1.0, 3.0]) {
+          expect(
+            clearance(layout, stretch, [1, 3, 5]),
+            greaterThanOrEqualTo(0.1 - 1e-9),
+          );
+        }
+      });
+
       test('a beam stays clear of the slur under the graces below it', () {
         final layout = layoutOf(
           barOf([

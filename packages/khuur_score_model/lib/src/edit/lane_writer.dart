@@ -241,9 +241,13 @@ Iterable<Event> _eventsIn(Content item) sync* {
 /// Every head in [item], graces included.
 Iterable<Note> _headsIn(Content item) sync* {
   for (final event in _eventsIn(item)) {
-    if (event case ChordEvent(:final notes, :final graces)) {
+    if (event case ChordEvent(
+      :final notes,
+      :final graces,
+      :final gracesAfter,
+    )) {
       yield* notes;
-      for (final grace in graces) {
+      for (final grace in graces.followedBy(gracesAfter)) {
         yield* grace.notes;
       }
     }
@@ -484,7 +488,7 @@ List<VoiceItem> _head(
 }
 
 /// [event] written as tied [values]. The first piece keeps its ids and
-/// marks, and the last keeps its ties.
+/// marks, and the last keeps its ties and the graces after it.
 List<Event> _split(Event event, List<NoteValue> values, _Ids ids) => [
   for (final (k, value) in values.indexed)
     _piece(event, value, ids, first: k == 0, tied: k < values.length - 1),
@@ -493,8 +497,9 @@ List<Event> _split(Event event, List<NoteValue> values, _Ids ids) => [
 /// One piece of [event], of [value]. The [first] piece keeps [event]'s ids
 /// and marks, and the others get fresh ids. Every note keeps its string,
 /// and every piece of a chord its beam mode. A chord's notes are tied on
-/// when [tied], and otherwise keep their own ties. Every piece of a hidden
-/// rest stays hidden.
+/// when [tied], and otherwise keep their own ties, and only then is the
+/// piece the end of the chord and keeps the graces after it. Every piece of
+/// a hidden rest stays hidden.
 Event _piece(
   Event event,
   NoteValue value,
@@ -505,11 +510,13 @@ Event _piece(
   ChordEvent(:final notes) when first => event.copyWith(
     value: value,
     notes: Seq([for (final n in notes) n.copyWith(tie: tied || n.tie)]),
+    gracesAfter: tied ? const Seq.empty() : null,
   ),
-  ChordEvent(:final notes, :final beam) => ChordEvent(
+  ChordEvent(:final notes, :final beam, :final gracesAfter) => ChordEvent(
     id: ids.event(),
     value: value,
     beam: beam,
+    gracesAfter: tied ? const Seq.empty() : gracesAfter,
     notes: Seq([
       for (final n in notes)
         switch (n) {

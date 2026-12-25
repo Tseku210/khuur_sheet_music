@@ -380,18 +380,21 @@ final class EnterTuplet extends Edit {
   String get label => 'Enter tuplet';
 }
 
-/// Adds a grace chord of [tone] before [event], nearest the principal. The
-/// tone must suit the staff, as for [EnterNote]; a drum grace is a flam.
+/// Adds a grace chord of [tone] on one [side] of [event], after the graces
+/// already there: before it, nearest the principal, or after it, last. The
+/// tone must suit the staff, as for [EnterNote]; a drum grace before a chord
+/// is a flam.
 final class AddGrace extends Edit {
-  /// Adds a grace chord of [tone] before [event].
+  /// Adds a grace chord of [tone] on [side] of [event].
   const AddGrace({
     required this.event,
     required this.tone,
     this.kind = GraceKind.acciaccatura,
     this.value = NoteValue.eighth,
+    this.side = GraceSide.before,
   });
 
-  /// The principal chord the grace leads into. A rest is refused with
+  /// The principal chord the grace ornaments. A rest is refused with
   /// [InvalidValue].
   final EventRef event;
 
@@ -406,18 +409,24 @@ final class AddGrace extends Edit {
   /// number of 128th notes, or the edit is refused with [InvalidValue].
   final NoteValue value;
 
+  /// Before the principal, the default, or after it.
+  final GraceSide side;
+
   @override
   String get label => 'Add grace note';
 }
 
-/// Takes every grace chord off [event]. A chord with none, or a rest,
-/// changes nothing. Idempotent.
+/// Takes the grace chords of [side] off [event], or every one when [side] is
+/// null. A chord with none there, or a rest, changes nothing. Idempotent.
 final class RemoveGraces extends Edit {
   /// Takes the graces off [event].
-  const RemoveGraces(this.event);
+  const RemoveGraces(this.event, {this.side});
 
-  /// The principal chord the graces lead into.
+  /// The principal chord the graces ornament.
   final EventRef event;
+
+  /// The side to clear, or null for both.
+  final GraceSide? side;
 
   @override
   String get label => 'Remove grace notes';

@@ -504,6 +504,21 @@ final class _Lane {
 
   /// Graces waiting for the voice's next chord.
   final graces = <_PendingGrace>[];
+
+  /// The voice's last event, when it is a chord.
+  ChordRecord? lastChord;
+
+  /// Gives the waiting [graces] to the chord they directly follow, or drops
+  /// them when they follow none.
+  void endOnLastChord() {
+    for (final grace in graces) {
+      if (grace.follows case final chord?) {
+        chord.gracesAfter.add(grace.record);
+        grace.landOn(chord);
+      }
+    }
+    graces.clear();
+  }
 }
 
 final class _BarReader {
@@ -676,6 +691,7 @@ final class _BarReader {
   List<LaneRecord> _finishedLanes() {
     final kept = <LaneRecord>[];
     for (final lane in lanes.values) {
+      lane.endOnLastChord();
       while (lane.frames.isNotEmpty) {
         final frame = lane.frames.last;
         if (!frame.implicit) {

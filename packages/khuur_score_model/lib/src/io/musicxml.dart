@@ -722,6 +722,43 @@ final class _Export {
         _text('string', '${part.instrument.strings.length - string}'),
     ];
 
+    /// One end of the slur from a chord to the last grace after it. MusicXML
+    /// has no other sign that a grace belongs to the chord before it.
+    XmlElement afterSlur(String type) => _el('slur', const [], {
+      'type': type,
+      'number': '${_afterGraceSlur(part)}',
+    });
+
+    List<XmlElement> graceNotes(
+      Seq<GraceChord> graces, {
+      bool after = false,
+    }) => [
+      for (final (g, grace) in graces.indexed)
+        for (final (i, note) in grace.notes.indexed)
+          () {
+            final stops = after && g == graces.length - 1 && i == 0;
+            final technical = fingered(note);
+            return _el('note', [
+              _el('grace', const [], {
+                'slash': grace.kind == GraceKind.acciaccatura ? 'yes' : null,
+              }),
+              if (i > 0) _el('chord'),
+              ...head(note),
+              ?instrument(note),
+              _text('voice', number),
+              ..._value('type', 'dot', grace.value),
+              ?_accidental(staff.accidentals[note.id]),
+              ?_notehead(staff.headOf(note)),
+              ?_staff(staff, k),
+              if (stops || technical.isNotEmpty)
+                _el('notations', [
+                  if (stops) afterSlur('stop'),
+                  if (technical.isNotEmpty) _el('technical', technical),
+                ]),
+            ]);
+          }(),
+    ];
+
     /// Notations on the first note of [event] (or on a rest) and on each
     /// note of a chord.
     XmlElement? notations(Event event, {Note? note, required bool first}) {
@@ -774,6 +811,8 @@ final class _Export {
           }),
         for (final (spanner, start) in onEvent)
           if (spanner.kind is Slur) _spannerMark(spanner, start: start),
+        if (first && chord != null && chord.gracesAfter.isNotEmpty)
+          afterSlur('start'),
         if (first) ...?tupletMarks[event.id],
         for (final (spanner, start) in onEvent)
           if (spanner.kind is Glissando) _spannerMark(spanner, start: start),
@@ -788,23 +827,7 @@ final class _Export {
 
     return (timed) => switch (timed.event) {
       final ChordEvent chord => [
-        for (final grace in chord.graces)
-          for (final (i, note) in grace.notes.indexed)
-            _el('note', [
-              _el('grace', const [], {
-                'slash': grace.kind == GraceKind.acciaccatura ? 'yes' : null,
-              }),
-              if (i > 0) _el('chord'),
-              ...head(note),
-              ?instrument(note),
-              _text('voice', number),
-              ..._value('type', 'dot', grace.value),
-              ?_accidental(staff.accidentals[note.id]),
-              ?_notehead(staff.headOf(note)),
-              ?_staff(staff, k),
-              if (fingered(note) case final technical when technical.isNotEmpty)
-                _el('notations', [_el('technical', technical)]),
-            ]),
+        ...graceNotes(chord.graces),
         for (final (i, note) in chord.notes.indexed)
           _el('note', [
             if (i > 0) _el('chord'),
@@ -831,6 +854,7 @@ final class _Export {
             ?notations(chord, note: note, first: i == 0),
             if (i == 0) ...chord.lyrics.map(_lyric),
           ]),
+        ...graceNotes(chord.gracesAfter, after: true),
       ],
       final RestEvent rest => [
         _el(
@@ -1050,6 +1074,19 @@ final class _Export {
       numbers[line.spanner.id] = number;
       open.add(line);
     }
+  }
+
+  /// The number of the slurs from the chords of [part] to the graces after
+  /// them: one above every slur of the part, as far as MusicXML numbers go.
+  int _afterGraceSlur(Part part) {
+    var highest = 0;
+    for (final line in _lines) {
+      if (line.spanner.kind is Slur &&
+          score.partOf(line.spanner.staff).id == part.id) {
+        highest = max(highest, numbers[line.spanner.id]!);
+      }
+    }
+    return min(highest + 1, _highestNumber);
   }
 
   int _divisions() {

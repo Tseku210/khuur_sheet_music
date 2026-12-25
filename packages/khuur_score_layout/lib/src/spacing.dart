@@ -78,7 +78,7 @@ SliceReach widest(SliceReach a, SliceReach b) =>
 /// every voice of every visible staff, every clef change inside the bar,
 /// every direction of a visible staff, every tempo mark, the start of every
 /// hairpin, octave, pedal or tempo line that starts in the bar on a visible
-/// staff, and the bar's end. Grace chords take no slice. They sit left of
+/// staff, and the bar's end. Grace chords take no slice. They sit beside
 /// their principal and widen its reach. A slur, glissando or trill line
 /// starts on an event, so it needs no slice of its own. A bar with no
 /// visible staff has its end alone, since nothing of it is spaced.
