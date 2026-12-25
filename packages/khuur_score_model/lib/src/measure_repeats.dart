@@ -140,20 +140,17 @@ VoiceItem _copied(
   Seq<Note> heads(Seq<Note> notes) => Seq([
     for (final note in notes) note.copyWith(id: head(note.id)),
   ]);
+  Seq<GraceChord> copies(Seq<GraceChord> graces) => Seq([
+    for (final grace in graces)
+      grace.copyWith(id: event(grace.id), notes: heads(grace.notes)),
+  ]);
   return switch (item) {
     Gap() => item,
-    ChordEvent(:final graces) => item.copyWith(
+    ChordEvent() => item.copyWith(
       id: event(item.id),
       notes: heads(item.notes),
-      graces: Seq([
-        for (final grace in graces)
-          GraceChord(
-            id: event(grace.id),
-            kind: grace.kind,
-            value: grace.value,
-            notes: heads(grace.notes),
-          ),
-      ]),
+      graces: copies(item.graces),
+      gracesAfter: copies(item.gracesAfter),
       lyrics: const Seq.empty(),
     ),
     RestEvent(:final id, :final value, :final articulations, :final hidden) =>

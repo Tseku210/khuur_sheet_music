@@ -169,6 +169,16 @@ Map<String, Object?> _item(VoiceItem item) => switch (item) {
     },
 };
 
+List<Object?> _graces(Seq<GraceChord> graces) => [
+  for (final grace in graces)
+    {
+      'id': grace.id.value,
+      'kind': grace.kind.name,
+      'value': _value(grace.value),
+      'notes': [for (final note in grace.notes) _note(note)],
+    },
+];
+
 Map<String, Object?> _chord(ChordEvent chord) => {
   'chord': chord.id.value,
   'value': _value(chord.value),
@@ -180,16 +190,8 @@ Map<String, Object?> _chord(ChordEvent chord) => {
   if (chord.ornamentBelow case final below?)
     'ornamentBelow': _accidental(below),
   if (chord.bowing case final bowing?) 'bowing': bowing.name,
-  if (chord.graces.isNotEmpty)
-    'graces': [
-      for (final grace in chord.graces)
-        {
-          'id': grace.id.value,
-          'kind': grace.kind.name,
-          'value': _value(grace.value),
-          'notes': [for (final note in grace.notes) _note(note)],
-        },
-    ],
+  if (chord.graces.isNotEmpty) 'graces': _graces(chord.graces),
+  if (chord.gracesAfter.isNotEmpty) 'gracesAfter': _graces(chord.gracesAfter),
   if (chord.stem != StemDirection.auto) 'stem': chord.stem.name,
   if (chord.beam != BeamMode.auto) 'beam': chord.beam.name,
   if (chord.tremolo != 0) 'tremolo': chord.tremolo,

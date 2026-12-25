@@ -920,6 +920,63 @@ void main() {
       );
     });
 
+    group('after the principal', () {
+      test('stand right of it in order, inside its reach, with a slur from '
+          'its head to under the last', () {
+        final plan = planOf(
+          barOf([
+            chordOf(
+              1,
+              'C5',
+              gracesAfter: [
+                graceOf(2, 'B4', value: sixteenth),
+                graceOf(3, 'D5', value: sixteenth),
+              ],
+            ),
+          ]),
+        );
+        final items = graceDrawables(plan);
+        final heads = headsIn(items).toList();
+        final slur = slursIn(items).single;
+        final principal = plan.headBoxes.values.single;
+
+        expect(heads.map((head) => head.origin.y), [yOfStep(4), yOfStep(6)]);
+        expect(heads[0].bounds.left, greaterThan(principal.right));
+        expect(heads[1].bounds.left, greaterThan(heads[0].bounds.right));
+        expect(beamsIn(items), hasLength(2));
+        expect(slur.start.x, greaterThan(principal.right));
+        expect(slur.start.x, lessThan(heads[0].bounds.left));
+        expect(slur.end.x, greaterThan(heads[1].bounds.left));
+        expect(slur.end.x, lessThan(heads[1].bounds.right));
+        expect(slur.end.y, greaterThan(heads[1].bounds.bottom));
+        for (final item in items) {
+          expect(item.bounds.right, lessThanOrEqualTo(plan.reach.right + 1e-9));
+          expect(item.owner, ElementOwner(plan.timed.ref));
+        }
+        expect(plan.reach.left, planOf(barOf([chordOf(1, 'C5')])).reach.left);
+      });
+
+      test('stand clear of its flag and dots', () {
+        for (final (pitch, value) in [
+          ('G4', eighth),
+          ('C5', const NoteValue(DurationBase.quarter, dots: 1)),
+        ]) {
+          final view = barOf([
+            chordOf(1, pitch, value: value, gracesAfter: [graceOf(2, 'B4')]),
+          ]);
+          final edge = chordItems(
+            view,
+          ).map((d) => d.bounds.right).reduce((a, b) => a > b ? a : b);
+          final grace = graceDrawables(planOf(view))
+              .where((d) => d.ink != InkRole.slur)
+              .map((d) => d.bounds.left)
+              .reduce((a, b) => a < b ? a : b);
+
+          expect(grace, greaterThanOrEqualTo(edge + 0.5 - 1e-9));
+        }
+      });
+    });
+
     test('graces keep their order from left to right', () {
       final plan = planOf(
         barOf([

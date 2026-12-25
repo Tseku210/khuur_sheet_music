@@ -328,6 +328,11 @@ final class SheetLayout {
         voice: timed.voice,
         at: ScorePoint(timed.ref.measure, timed.onset),
         staffStep: system.staffOf(timed.ref.staff)!.stepAt(local.y),
+        side: sideAt(
+          system.bars.firstWhere((bar) => bar.measure == timed.ref.measure),
+          timed.onset,
+          local.x,
+        ),
         target: target,
       );
     }
@@ -395,11 +400,13 @@ final class SheetLayout {
       staff.staff,
       voice,
     );
+    final at = snapTime(bar, times, local.x, grid);
     return SheetHit(
       staff: staff.staff,
       voice: voice,
-      at: ScorePoint(bar.measure, snapTime(bar, times, local.x, grid)),
+      at: ScorePoint(bar.measure, at),
       staffStep: staff.stepAt(local.y),
+      side: sideAt(bar, at, local.x),
       target: target,
     );
   }

@@ -132,13 +132,13 @@ final class HeadPlan {
 final class ChordPlan {
   const ChordPlan._(
     this._ink,
-    this._graceBeams, {
+    this._before,
+    this._after, {
     required this.timed,
     required this.chord,
     required this.stem,
     required this.heads,
     required this.reach,
-    required this.graces,
     required this.graceStem,
   });
 
@@ -157,11 +157,14 @@ final class ChordPlan {
 
   /// Accidentals, grace notes and the further head columns of a downstem
   /// chord to the left of the slice line. Heads, the further head columns of
-  /// an upstem chord, dots and the flag to the right.
+  /// an upstem chord, dots, the flag and the graces after it to the right.
   final SliceReach reach;
 
-  /// Grace chords in order, planned at the style's grace scale.
-  final List<GracePlan> graces;
+  /// The grace chords before it in order, planned at the style's grace scale.
+  List<GracePlan> get graces => _before.graces;
+
+  /// The grace chords after it in order, planned as [graces] are.
+  List<GracePlan> get gracesAfter => _after.graces;
 
   /// The stem side of every grace chord: up, or, on a staff with two or
   /// more voices, the side of the chord's voice (`VoiceSlot.stemsUp`), as
@@ -169,10 +172,8 @@ final class ChordPlan {
   final StemSide graceStem;
 
   final _ChordInk _ink;
-
-  /// The stems, beams and slashes of the beamed runs of [graces], against
-  /// the slice line.
-  final List<Drawable> _graceBeams;
+  final _GraceGroup _before;
+  final _GraceGroup _after;
 
   /// Each head's box against the slice line, by note.
   Map<NoteId, Box> get headBoxes => _ink.headBoxes;
@@ -188,7 +189,7 @@ final class ChordPlan {
   Box get footBox => headBoxes[footHead.id]!;
 }
 
-/// One grace chord before a principal.
+/// One grace chord before or after a principal.
 final class GracePlan {
   const GracePlan._(
     this._ink, {
@@ -199,7 +200,7 @@ final class GracePlan {
   /// The grace chord from the model.
   final GraceChord source;
 
-  /// Where the grace's own slice line sits, left of the principal's.
+  /// Where the grace's own slice line sits against the principal's.
   final double x;
 
   final _ChordInk _ink;
@@ -259,8 +260,9 @@ StemSide _sideOfSteps(int steps, int heads) =>
 /// second or a unison stand side by side, accidentals from
 /// `StaffView.accidentals` stacked right to left by descending step, dots in
 /// the next space up, the flag from the value, and each grace chord at its
-/// place left of the principal, further left when the first grace is more
-/// than a fourth from it ([_leapRoom]), with the beams of its graces' runs. A
+/// place left of the principal, or right of it when it comes after, further
+/// away when the outermost grace is more than a fourth from it
+/// ([_leapRoom]), with the beams of its graces' runs. A
 /// [beamed] chord's reach leaves its flag out, because the beam replaces it.
 /// The staff's [lines] decide its ledger lines.
 ChordPlan planChord({
@@ -296,84 +298,126 @@ ChordPlan planChord({
     headOwner: (head) => ElementOwner(NoteRef(timed.ref, head.id)),
     style: style,
   );
-  final sources = chord.graces.toList();
+  final graceStem = staff.voices.length >= 2 && !timed.voice.stemsUp
+      ? StemSide.down
+      : StemSide.up;
+  _GraceGroup planGraces(GraceSide side) => _planGraces(
+    chord,
+    side,
+    principal: ink,
+    stem: graceStem,
+    staff: staff,
+    clef: clef,
+    lines: lines,
+    owner: ElementOwner(timed.ref),
+    style: style,
+  );
+  final before = planGraces(GraceSide.before);
+  final after = planGraces(GraceSide.after);
+  return ChordPlan._(
+    ink,
+    before,
+    after,
+    timed: timed,
+    chord: chord,
+    stem: stem,
+    heads: heads,
+    reach: (left: math.max(0, -before.edge), right: math.max(0, after.edge)),
+    graceStem: graceStem,
+  );
+}
+
+/// The graces of one side of a chord, planned against its slice line, with
+/// the stems, beams and slashes of their beamed runs. The `edge` is how far
+/// they reach away from the chord, or the chord's own edge with none.
+typedef _GraceGroup = ({
+  List<GracePlan> graces,
+  List<Drawable> beams,
+  double edge,
+});
+
+/// Plans the graces on [side] of [chord], whose ink is [principal]. They
+/// are placed one after another away from the chord.
+_GraceGroup _planGraces(
+  ChordEvent chord,
+  GraceSide side, {
+  required _ChordInk principal,
+  required StemSide stem,
+  required StaffView staff,
+  required Clef clef,
+  required int lines,
+  required ElementOwner owner,
+  required EngravingStyle style,
+}) {
+  final before = side == GraceSide.before;
+  final sources = (before ? chord.graces : chord.gracesAfter).toList();
+  var edge = before ? principal.left : principal.right;
+  if (sources.isEmpty) {
+    return (graces: const [], beams: const [], edge: edge);
+  }
   final runs = _graceRuns(sources);
   final inRuns = <int>{
     for (final run in runs)
       for (var i = run.from; i < run.until; i++) i,
   };
-  final graceStem = staff.voices.length >= 2 && !timed.voice.stemsUp
-      ? StemSide.down
-      : StemSide.up;
-  final graceCurves = graceStem == StemSide.up ? Side.below : Side.above;
-  var left = ink.left;
-  final placed = <({_ChordInk ink, GraceChord source, double x})>[];
-  for (var i = sources.length - 1; i >= 0; i--) {
+  final outward = <({_ChordInk ink, GraceChord source, double x})>[];
+  for (var n = 0; n < sources.length; n++) {
+    final i = before ? sources.length - 1 - n : n;
     final grace = sources[i];
-    final graceHeads = _planHeads(
-      grace.notes,
-      grace.value.base,
-      graceStem,
-      staff,
-      clef,
-      style,
-    );
-    final graceOwner = ElementOwner(timed.ref);
     final inRun = inRuns.contains(i);
-    final graceInk = _ChordInk.of(
-      heads: graceHeads,
+    final ink = _ChordInk.of(
+      heads: _planHeads(
+        grace.notes,
+        grace.value.base,
+        stem,
+        staff,
+        clef,
+        style,
+      ),
       lines: lines,
-      stem: graceStem,
+      stem: stem,
       dots: grace.value.dots,
-      flag: _flagOf(grace.value.base, graceStem),
+      flag: _flagOf(grace.value.base, stem),
       tremolo: 0,
       stemming: inRun ? _Stemming.byBeam : _stemmingOf(grace.value.base),
       slashed: !inRun && grace.kind == GraceKind.acciaccatura,
       scale: style.graceScale,
-      owner: graceOwner,
-      headOwner: (_) => graceOwner,
+      owner: owner,
+      headOwner: (_) => owner,
       style: style,
     );
-    final gap = placed.isEmpty ? _graceGap : _graceSpacing;
-    final x = left - gap - graceInk.right;
-    placed.insert(0, (ink: graceInk, source: grace, x: x));
-    left = x + graceInk.left;
+    final gap = n == 0 ? _graceGap : _graceSpacing;
+    final x = before ? edge - gap - ink.right : edge + gap - ink.left;
+    outward.add((ink: ink, source: grace, x: x));
+    edge = x + (before ? ink.left : ink.right);
   }
-  final room = placed.isEmpty
-      ? 0.0
-      : _leapRoom(
-          _outer(placed.first.ink.headBoxes.values, graceCurves),
-          _outer(ink.headBoxes.values, graceCurves),
-          have: placed.last.x - placed.first.x,
-        );
-  left -= room;
+  final curves = stem == StemSide.up ? Side.below : Side.above;
+  final room = _leapRoom(
+    _outer(outward.last.ink.headBoxes.values, curves),
+    _outer(principal.headBoxes.values, curves),
+    have: (outward.last.x - outward.first.x).abs(),
+  );
+  final shift = before ? -room : room;
+  edge += shift;
   final graces = [
-    for (final (ink: graceInk, :source, :x) in placed)
-      GracePlan._(graceInk, source: source, x: x - room),
+    for (final (:ink, :source, :x) in before ? outward.reversed : outward)
+      GracePlan._(ink, source: source, x: x + shift),
   ];
-  final graceBeams = <Drawable>[
+  final beams = <Drawable>[
     for (final run in runs)
       ..._beamedRun(
         graces.sublist(run.from, run.until),
-        stem: graceStem,
-        owner: ElementOwner(timed.ref),
+        stem: stem,
+        owner: owner,
         style: style,
       ),
   ];
-  for (final drawable in graceBeams) {
-    left = math.min(left, drawable.bounds.left);
+  for (final drawable in beams) {
+    edge = before
+        ? math.min(edge, drawable.bounds.left)
+        : math.max(edge, drawable.bounds.right);
   }
-  return ChordPlan._(
-    ink,
-    graceBeams,
-    timed: timed,
-    chord: chord,
-    stem: stem,
-    heads: heads,
-    reach: (left: math.max(0, -left), right: math.max(0, ink.right)),
-    graces: graces,
-    graceStem: graceStem,
-  );
+  return (graces: graces, beams: beams, edge: edge);
 }
 
 /// The runs of [graces] that beam together, each from index `from` up to
@@ -518,10 +562,10 @@ List<Drawable> loneNote({
   ).drawables;
 }
 
-/// The grace chords of [plan], left of the principal at the style's grace
-/// scale, each with its stem to `ChordPlan.graceStem`. Graces of an eighth or shorter next to
-/// each other share one beam, which a quarter or longer grace breaks
-/// (`_graceRuns`). A grace outside such a run has its flag, and a slash
+/// The grace chords of [plan], left and right of the principal at the style's
+/// grace scale, each with its stem to `ChordPlan.graceStem`. Graces of an
+/// eighth or shorter next to each other share one beam, which a quarter or
+/// longer grace breaks (`_graceRuns`). A grace outside such a run has its flag, and a slash
 /// through stem and flag when it is an acciaccatura, where the font's eighth
 /// flag puts it. In a run only the first chord can have a slash, across its
 /// stem and the beam, when it is an acciaccatura.
@@ -536,8 +580,9 @@ List<Drawable> loneNote({
 /// A slur runs from the first grace to the principal (`graceSlur`), as an
 /// engraver adds one, and the score stores nothing for it. It is left out
 /// when the only grace is tied to the principal, where the tie already
-/// joins them. A written slur that starts on the principal is drawn as
-/// well, and neither moves the other: the grace slur ends left of the
+/// joins them. For graces after the principal the slur is the mirror image,
+/// from right of the principal's head to under the last grace. A written
+/// slur that starts on the principal is drawn as well, and neither moves the other: the grace slur ends left of the
 /// principal's head, and of its down stem, its accidentals and its ledger
 /// lines, and the written one starts where it would with no graces.
 ///
@@ -551,18 +596,31 @@ List<BarItem> graceItems(
   required int slice,
   required int staff,
   required EngravingStyle style,
-}) {
+}) => [
+  for (final side in GraceSide.values)
+    for (final drawable in _graceDrawables(plan, side, style))
+      BarItem(slice, staff, drawable),
+];
+
+List<Drawable> _graceDrawables(
+  ChordPlan plan,
+  GraceSide side,
+  EngravingStyle style,
+) {
+  final before = side == GraceSide.before;
+  final (:graces, :beams, edge: _) = before ? plan._before : plan._after;
+  if (graces.isEmpty) {
+    return const [];
+  }
   final owner = ElementOwner(plan.timed.ref);
   final curves = plan.graceStem == StemSide.up ? Side.below : Side.above;
-  final items = <BarItem>[
-    for (final drawable in plan._graceBeams) BarItem(slice, staff, drawable),
-  ];
+  final drawables = <Drawable>[...beams];
   var tiedToPrincipal = false;
-  for (final (index, grace) in plan.graces.indexed) {
+  for (final (index, grace) in graces.indexed) {
     for (final drawable in grace._ink.drawables) {
-      items.add(BarItem(slice, staff, drawable.shift(grace.x, 0)));
+      drawables.add(drawable.shift(grace.x, 0));
     }
-    final next = plan.graces.elementAtOrNull(index + 1);
+    final next = graces.elementAtOrNull(index + 1);
     for (final note in grace.source.notes) {
       if (!note.tie && !note.letRing) {
         continue;
@@ -570,95 +628,106 @@ List<BarItem> graceItems(
       final from = grace.headBoxes[note.id]!.shift(grace.x, 0);
       final to = note.letRing
           ? null
-          : next == null
-          ? _headOfTone(plan.chord.notes, plan.headBoxes, note.tone)
-          : _headOfTone(
+          : next != null
+          ? _headOfTone(
               next.source.notes,
               next.headBoxes,
               note.tone,
-            )?.shift(next.x, 0);
+            )?.shift(next.x, 0)
+          : before
+          ? _headOfTone(plan.chord.notes, plan.headBoxes, note.tone)
+          : null;
       tiedToPrincipal = tiedToPrincipal || (next == null && to != null);
-      items.add(
-        BarItem(
-          slice,
-          staff,
-          graceTie(from, to, side: curves, owner: owner, style: style),
-        ),
+      drawables.add(
+        graceTie(from, to, side: curves, owner: owner, style: style),
       );
     }
   }
-  final first = plan.graces.firstOrNull;
-  if (first != null && !(plan.graces.length == 1 && tiedToPrincipal)) {
-    final before = [
-      for (final drawable in plan._ink.drawables)
-        if (drawable.ink == InkRole.accidental ||
-            drawable.ink == InkRole.ledgerLine)
-          drawable.bounds.left,
-    ];
-    items.add(
-      BarItem(
-        slice,
-        staff,
-        graceSlur(
-          _outer(first.headBoxes.values, curves).shift(first.x, 0),
-          _outer(plan.headBoxes.values, curves),
-          side: curves,
-          stemLeft:
-              curves == Side.below &&
-                  plan.stem == StemSide.down &&
-                  _stemmingOf(plan.chord.value.base) != _Stemming.none
-              ? plan._ink.stemX - style.font.defaults.stemThickness / 2
-              : null,
-          before: before.isEmpty ? null : before.reduce(math.min),
-          heads: [
-            for (final grace in plan.graces.skip(1))
-              for (final box in grace.headBoxes.values) box.shift(grace.x, 0),
-          ],
-          under: [
-            for (final grace in plan.graces.skip(1))
-              for (final drawable in grace._ink.drawables)
-                if (drawable.ink == InkRole.accidental)
-                  drawable.bounds.shift(grace.x, 0),
-          ],
-          ink: [
-            ...plan._graceBeams,
-            for (final grace in plan.graces)
-              for (final drawable in grace._ink.drawables)
-                if (drawable.ink == InkRole.stem ||
-                    drawable.ink == InkRole.flag ||
-                    drawable.ink == InkRole.ledgerLine &&
-                        !_beyondHeads(drawable, grace, curves))
-                  drawable.shift(grace.x, 0),
-          ],
-          ledgers: [
-            for (final drawable in first._ink.drawables)
-              if (drawable is LineDraw &&
-                  drawable.ink == InkRole.ledgerLine &&
-                  _beyondHeads(drawable, first, curves))
-                drawable.shift(first.x, 0),
-          ],
-          arching: plan.graces.length > 2,
-          owner: owner,
-          style: style,
-        ),
-      ),
-    );
+  if (graces.length == 1 && tiedToPrincipal) {
+    return drawables;
   }
-  return items;
+  final outermost = before ? graces.first : graces.last;
+  final others = graces.where((grace) => grace != outermost);
+  // What stands between the principal's head and its graces.
+  final beside = [
+    for (final drawable in plan._ink.drawables)
+      if (drawable.ink == InkRole.ledgerLine ||
+          drawable.ink == (before ? InkRole.accidental : InkRole.dot))
+        before ? drawable.bounds.left : drawable.bounds.right,
+  ];
+  // The stem on the graces' side of the head, when it points where the slur
+  // curves.
+  final stemInWay =
+      curves == (before ? Side.below : Side.above) &&
+      plan.stem == (before ? StemSide.down : StemSide.up) &&
+      _stemmingOf(plan.chord.value.base) != _Stemming.none;
+  final halfStem = style.font.defaults.stemThickness / 2;
+  return drawables..add(
+    graceSlur(
+      _outer(outermost.headBoxes.values, curves).shift(outermost.x, 0),
+      _outer(plan.headBoxes.values, curves),
+      graces: side,
+      side: curves,
+      beside: [
+        ...beside,
+        if (stemInWay) plan._ink.stemX + (before ? -halfStem : halfStem),
+      ],
+      heads: [
+        for (final grace in others)
+          for (final box in grace.headBoxes.values) box.shift(grace.x, 0),
+      ],
+      under: [
+        for (final grace in others)
+          for (final drawable in grace._ink.drawables)
+            if (drawable.ink == InkRole.accidental)
+              drawable.bounds.shift(grace.x, 0),
+        if (!before)
+          for (final drawable in outermost._ink.drawables)
+            if (drawable.ink == InkRole.accidental)
+              drawable.bounds.shift(outermost.x, 0),
+      ],
+      ink: [
+        ...beams,
+        for (final grace in graces)
+          for (final drawable in grace._ink.drawables)
+            if (drawable.ink == InkRole.stem ||
+                drawable.ink == InkRole.flag ||
+                drawable.ink == InkRole.ledgerLine &&
+                    !_beyondHeads(drawable, grace, curves))
+              drawable.shift(grace.x, 0),
+      ],
+      ledgers: [
+        for (final drawable in outermost._ink.drawables)
+          if (drawable is LineDraw &&
+              drawable.ink == InkRole.ledgerLine &&
+              _beyondHeads(drawable, outermost, curves))
+            drawable.shift(outermost.x, 0),
+      ],
+      arching: graces.length > 2,
+      owner: owner,
+      style: style,
+    ),
+  );
 }
 
-/// The top and the bottom of all that the grace notes of [plan] draw, their
-/// slur and ties included, or null when it has none. A beam over the chord
-/// and the one before it stays clear of them (`planBeam`).
-({double top, double bottom})? graceSpan(ChordPlan plan, EngravingStyle style) {
-  if (plan.graces.isEmpty) {
+/// The top and the bottom of all that the grace notes on [side] of [plan]
+/// draw, their slur and ties included, or null when it has none there. A
+/// beam over the chord and its neighbour on that side stays clear of them
+/// (`planBeam`).
+({double top, double bottom})? graceSpan(
+  ChordPlan plan,
+  GraceSide side,
+  EngravingStyle style,
+) {
+  final drawables = _graceDrawables(plan, side, style);
+  if (drawables.isEmpty) {
     return null;
   }
   var top = double.infinity;
   var bottom = double.negativeInfinity;
-  for (final item in graceItems(plan, slice: 0, staff: 0, style: style)) {
-    top = math.min(top, item.drawable.bounds.top);
-    bottom = math.max(bottom, item.drawable.bounds.bottom);
+  for (final drawable in drawables) {
+    top = math.min(top, drawable.bounds.top);
+    bottom = math.max(bottom, drawable.bounds.bottom);
   }
   return (top: top, bottom: bottom);
 }
@@ -675,11 +744,11 @@ bool _beyondHeads(Drawable ledger, GracePlan grace, Side side) {
   };
 }
 
-/// How much further left than [_graceGap] puts them the graces of a chord
-/// stand, so that their slur, which runs from [from], the first grace's
-/// outer head, to [to], the principal's, is not steep: as far as the two
+/// How much further away than [_graceGap] puts them the graces of a chord
+/// stand, so that their slur, which joins [from], the outermost grace's
+/// outer head, and [to], the principal's, is not steep: as far as the two
 /// heads are apart in pitch past [_graceLeapFree], at most [_graceLeapRoom],
-/// less [have], the room the graces after the first already put between the
+/// less [have], the room the other graces already put between the
 /// slur's ends.
 double _leapRoom(Box from, Box to, {required double have}) {
   final leap = ((from.top + from.bottom) / 2 - (to.top + to.bottom) / 2).abs();

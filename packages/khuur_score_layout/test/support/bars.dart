@@ -140,6 +140,7 @@ ChordEvent chordOf(
   NoteValue value = NoteValue.quarter,
   StemDirection stem = StemDirection.auto,
   List<GraceChord> graces = const [],
+  List<GraceChord> gracesAfter = const [],
   AccidentalRequest accidental = AccidentalRequest.auto,
   int tremolo = 0,
 }) {
@@ -150,6 +151,7 @@ ChordEvent chordOf(
     stem: stem,
     tremolo: tremolo,
     graces: Seq(graces),
+    gracesAfter: Seq(gracesAfter),
     notes: Seq([
       for (final (i, name) in names.indexed)
         PitchedNote(

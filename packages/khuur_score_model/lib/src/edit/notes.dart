@@ -82,6 +82,7 @@ _Result _addGrace(
   Tone tone,
   GraceKind kind,
   NoteValue value,
+  GraceSide side,
   _Ids ids,
 ) {
   final timed = _target(score, event);
@@ -92,16 +93,22 @@ _Result _addGrace(
     _chordOnly(
       timed.event,
       clears: false,
-      change: (chord) => chord.copyWith(
-        graces: chord.graces.append(
-          GraceChord(
-            id: ids.event(),
-            kind: kind,
-            value: _checked(value),
-            notes: Seq([_noteOn(score, staff, ids.note(), tone)]),
+      change: (chord) {
+        final grace = GraceChord(
+          id: ids.event(),
+          kind: kind,
+          value: _checked(value),
+          notes: Seq([_noteOn(score, staff, ids.note(), tone)]),
+        );
+        return switch (side) {
+          GraceSide.before => chord.copyWith(
+            graces: chord.graces.append(grace),
           ),
-        ),
-      ),
+          GraceSide.after => chord.copyWith(
+            gracesAfter: chord.gracesAfter.append(grace),
+          ),
+        };
+      },
     ),
   );
 }
@@ -157,14 +164,22 @@ _Result _setTremolo(Score score, EventRef event, int strokes) {
   );
 }
 
-_Result _removeGraces(Score score, EventRef event) => _changeChord(
-  score,
-  event,
-  clears: true,
-  change: (chord) => chord.graces.isEmpty
-      ? chord
-      : chord.copyWith(graces: const Seq<GraceChord>.empty()),
-);
+_Result _removeGraces(Score score, EventRef event, GraceSide? side) {
+  const none = Seq<GraceChord>.empty();
+  return _changeChord(
+    score,
+    event,
+    clears: true,
+    change: (chord) {
+      final before = side == GraceSide.after ? chord.graces : none;
+      final after = side == GraceSide.before ? chord.gracesAfter : none;
+      return before.length == chord.graces.length &&
+              after.length == chord.gracesAfter.length
+          ? chord
+          : chord.copyWith(graces: before, gracesAfter: after);
+    },
+  );
+}
 
 _Result _setBowing(Score score, EventRef event, Bowing? bowing) => _changeChord(
   score,

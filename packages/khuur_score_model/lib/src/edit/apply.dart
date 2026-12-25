@@ -106,14 +106,14 @@ _Result _apply(Score score, Edit edit, _Ids ids, EditSession session) {
       unit,
       ids,
     ),
-    AddGrace(:final event, :final tone, :final kind, :final value) => _addGrace(
-      score,
-      event,
-      tone,
-      kind,
-      value,
-      ids,
-    ),
+    AddGrace(
+      :final event,
+      :final tone,
+      :final kind,
+      :final value,
+      :final side,
+    ) =>
+      _addGrace(score, event, tone, kind, value, side, ids),
     SetTie(:final note, :final tied) => _setTie(score, note, tied),
     SetLetRing(:final note, :final letRing) => _setLetRing(
       score,
@@ -142,7 +142,11 @@ _Result _apply(Score score, Edit edit, _Ids ids, EditSession session) {
       event,
       strokes,
     ),
-    RemoveGraces(:final event) => _removeGraces(score, event),
+    RemoveGraces(:final event, :final side) => _removeGraces(
+      score,
+      event,
+      side,
+    ),
     SetBowing(:final event, :final bowing) => _setBowing(score, event, bowing),
     SetBeam(:final event, :final mode) => _setBeam(score, event, mode),
     SetFingering(:final note, :final finger) => _setFingering(

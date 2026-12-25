@@ -39,10 +39,10 @@ Iterable<int> _itemIds(VoiceItem item) sync* {
     case Tuplet(:final id, :final members):
       yield id.value;
       yield* members.expand(_itemIds);
-    case ChordEvent(:final id, :final notes, :final graces):
+    case ChordEvent(:final id, :final notes, :final graces, :final gracesAfter):
       yield id.value;
       yield* notes.map((note) => note.id.value);
-      for (final grace in graces) {
+      for (final grace in graces.followedBy(gracesAfter)) {
         yield grace.id.value;
         yield* grace.notes.map((note) => note.id.value);
       }

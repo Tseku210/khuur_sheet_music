@@ -39,8 +39,9 @@ _Fragment _compileBar(MeasureColumn column) {
 /// chord before it played them. Its notes then play the figure of its
 /// ornament, or of a trill when [trill] and it has none, or of its tremolo.
 /// The graces of [closing], the chord after it, play at its end instead,
-/// quick, as the end of its trill. A note whose ornament reaches past MIDI
-/// keys 0 to 127 plays without it. [played] is the bar as it plays, which
+/// quick, as the end of its trill, or else its own graces after it do. A
+/// chord that ties on is not shortened for them. A note whose ornament
+/// reaches past MIDI keys 0 to 127 plays without it. [played] is the bar as it plays, which
 /// times a trill.
 List<_Attack> _attacks(
   TimedEvent timed,
@@ -86,11 +87,12 @@ List<_Attack> _attacks(
       ? Length.zero
       : _shorter(_written(own), _graceTime(own, duration, column.meter));
   play(own, onset, steal, ref);
-  final ending = closing?.event.graces ?? const Seq<GraceChord>.empty();
+  final ending = closing?.event.graces ?? chord.gracesAfter;
   final close = ending.isEmpty
       ? Length.zero
       : _shorter(_written(ending), _quick(ending.length, duration - steal));
-  final span = duration - steal - close;
+  final tied = chord.notes.any((note) => note.tie);
+  final span = duration - steal - (tied ? Length.zero : close);
   final ornament = chord.ornament ?? (trill ? Ornament.trill : null);
   final figure = _figure(
     ornament,
@@ -100,7 +102,7 @@ List<_Attack> _attacks(
         ? _trillNotes(
             played!.secondsAt(onset + steal + span) -
                 played.secondsAt(onset + steal),
-            onMain: closing != null && _endsOnMain(chord, ending),
+            onMain: ending.isNotEmpty && !tied && _endsOnMain(chord, ending),
           )
         : 1,
   );
@@ -133,9 +135,7 @@ List<_Attack> _attacks(
       at += length;
     }
   }
-  if (closing != null) {
-    play(ending, onset + span + steal, close, closing.timed.ref);
-  }
+  play(ending, onset + (duration - close), close, closing?.timed.ref ?? ref);
   return attacks;
 }
 

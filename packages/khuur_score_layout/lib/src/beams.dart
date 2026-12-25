@@ -146,10 +146,10 @@ const double _graceClearance = 0.1;
 /// beam's side. Each end stem is at least [stemLength] plus half a space
 /// per extra level, the beam's inner edge stays clear of any chord's
 /// tremolo strokes and [_graceClearance] clear of the grace notes of every
-/// chord after the first, their slur included, which lengthens the stems
-/// beside them, and each end is moved outward until it sits on, hangs
-/// from or straddles a staff line, so a beam never floats inside a staff
-/// space. [xs] holds the slices' x at stretch 1, where the slope is
+/// chord that stand between two of its stems, their slur included, which
+/// lengthens the stems beside them, and each end is moved outward until it
+/// sits on, hangs from or straddles a staff line, so a beam never floats
+/// inside a staff space. [xs] holds the slices' x at stretch 1, where the slope is
 /// decided. The ends are stored as offsets from their slices, so a
 /// stretched system flattens the beam and keeps its end heights. [rods]
 /// holds the slices' x with the bar pressed to its rods, where the beam is
@@ -164,24 +164,27 @@ BeamPlan planBeam(
   final stem = chords.first.plan.stem;
   final up = stem == StemSide.up;
   final staff = chords.first.staff;
-  // The graces of a chord after the first stand under the beam, between
-  // that chord's stem and the one before it.
+  // The graces between two stems stand under the beam: those after the one
+  // chord and those before the other. The span at i is between the stems of
+  // the chords i - 1 and i.
   final graces = [
-    null,
-    for (final placed in chords.skip(1)) graceSpan(placed.plan, style),
-    null,
+    const <({double top, double bottom})>[],
+    for (var i = 1; i < chords.length; i++)
+      [
+        ?graceSpan(chords[i - 1].plan, GraceSide.after, style),
+        ?graceSpan(chords[i].plan, GraceSide.before, style),
+      ],
+    const <({double top, double bottom})>[],
   ];
   final stems = [
     for (final (i, placed) in chords.indexed)
       () {
         final line = stemOf(placed.plan);
         var keep = line.keep;
-        for (final span in [graces[i], graces[i + 1]]) {
-          if (span != null) {
-            keep = up
-                ? math.min(keep, span.top - _graceClearance)
-                : math.max(keep, span.bottom + _graceClearance);
-          }
+        for (final span in [...graces[i], ...graces[i + 1]]) {
+          keep = up
+              ? math.min(keep, span.top - _graceClearance)
+              : math.max(keep, span.bottom + _graceClearance);
         }
         return (
           x: xs[placed.slice] + line.x,

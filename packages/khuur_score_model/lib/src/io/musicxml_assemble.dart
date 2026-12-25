@@ -487,6 +487,16 @@ final class _Voices {
     ),
   };
 
+  Seq<GraceChord> _graces(List<GraceRecord> graces) => Seq([
+    for (final grace in graces)
+      GraceChord(
+        id: grace.id,
+        kind: grace.kind,
+        value: grace.value,
+        notes: Seq(_notes(grace.notes, lands: (_) => false)),
+      ),
+  ]);
+
   ChordEvent _chord(ChordRecord chord, LaneRecord lane) => ChordEvent(
     id: chord.id,
     value: chord.value,
@@ -496,15 +506,8 @@ final class _Voices {
     ornamentAbove: chord.ornamentAbove,
     ornamentBelow: chord.ornamentBelow,
     bowing: chord.bowing,
-    graces: Seq([
-      for (final grace in chord.graces)
-        GraceChord(
-          id: grace.id,
-          kind: grace.kind,
-          value: grace.value,
-          notes: Seq(_notes(grace.notes, lands: (_) => false)),
-        ),
-    ]),
+    graces: _graces(chord.graces),
+    gracesAfter: _graces(chord.gracesAfter),
     stem: chord.stem,
     tremolo: chord.tremolo,
     lyrics: Seq(

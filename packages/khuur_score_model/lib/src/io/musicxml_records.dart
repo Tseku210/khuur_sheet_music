@@ -361,6 +361,9 @@ final class ChordRecord extends EventRecord {
   /// The grace chords that lead into it in its voice, in order.
   final List<GraceRecord> graces;
 
+  /// The grace chords that play at its end in its voice, in order.
+  final List<GraceRecord> gracesAfter = [];
+
   /// The articulations any of its notes state, a `<fermata>` and a `<harmonic>`
   /// included.
   final Set<Articulation> articulations = {};

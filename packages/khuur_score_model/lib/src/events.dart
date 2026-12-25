@@ -5,8 +5,9 @@
 ///   never sit inside a tuplet.
 /// - A single note is a [ChordEvent] with one [Note]. There is no separate
 ///   single-note type, so stem, flag and accidental logic exists once.
-/// - Grace notes hang off the chord they ornament ([ChordEvent.graces]); they
-///   take no time in the voice and cannot float free.
+/// - Grace notes hang off the chord they ornament ([ChordEvent.graces] and
+///   [ChordEvent.gracesAfter]); they take no time in the voice and cannot
+///   float free.
 library;
 
 import 'pitch.dart';
@@ -67,13 +68,18 @@ final class ChordEvent extends Event {
     this.ornamentBelow,
     this.bowing,
     this.graces = const Seq.empty(),
+    this.gracesAfter = const Seq.empty(),
     this.stem = StemDirection.auto,
     this.beam = BeamMode.auto,
     this.tremolo = 0,
     this.lyrics = const Seq.empty(),
   }) : assert(notes.isNotEmpty, 'a chord has at least one note'),
        assert(
-         _oneKind([...notes, for (final grace in graces) ...grace.notes]),
+         _oneKind([
+           ...notes,
+           for (final grace in graces) ...grace.notes,
+           for (final grace in gracesAfter) ...grace.notes,
+         ]),
          'a chord and its graces are all pitched or all drums',
        ),
        assert(
@@ -130,6 +136,10 @@ final class ChordEvent extends Event {
   /// Grace chords played before this chord, in order.
   final Seq<GraceChord> graces;
 
+  /// Grace chords played at the end of this chord, in order, as the
+  /// termination of a trill is.
+  final Seq<GraceChord> gracesAfter;
+
   /// Stem direction. [StemDirection.auto] lets layout choose.
   final StemDirection stem;
 
@@ -168,6 +178,7 @@ final class ChordEvent extends Event {
     Alter? Function()? ornamentBelow,
     Bowing? Function()? bowing,
     Seq<GraceChord>? graces,
+    Seq<GraceChord>? gracesAfter,
     StemDirection? stem,
     BeamMode? beam,
     int? tremolo,
@@ -182,6 +193,7 @@ final class ChordEvent extends Event {
     ornamentBelow: ornamentBelow == null ? this.ornamentBelow : ornamentBelow(),
     bowing: bowing == null ? this.bowing : bowing(),
     graces: graces ?? this.graces,
+    gracesAfter: gracesAfter ?? this.gracesAfter,
     stem: stem ?? this.stem,
     beam: beam ?? this.beam,
     tremolo: tremolo ?? this.tremolo,
@@ -397,15 +409,20 @@ final class DrumNote extends Note {
       );
 }
 
-/// Grace notes attached before a principal chord. Zero duration in the
-/// voice. Playback plays them on the beat, in time taken from the start of
-/// the principal, as MuseScore 4 does: a lone appoggiatura takes its
+/// Grace notes attached before or after a principal chord. Zero duration in
+/// the voice. Playback plays those before it on the beat, in time taken from
+/// the start of the principal, as MuseScore 4 does: a lone appoggiatura takes its
 /// written value, up to half the principal, or two thirds of one longer
 /// than an eighth in a compound meter. Any other graces take a 64th each,
 /// up to half the principal together, and each its written share. Graces
 /// right after a trilled chord in their voice, other than a lone
 /// appoggiatura, end its trill instead: they play at the end of that chord,
 /// a 64th each and at most half of it, and the principal plays on its beat.
+///
+/// Graces after a chord ([ChordEvent.gracesAfter]) play at the end of it, a
+/// 64th each and together at most half of what its own graces leave of it.
+/// When the chord ties on, they sound over it. A chord with some takes no
+/// graces of the chord after it.
 final class GraceChord {
   /// Asserts that [notes] is not empty.
   GraceChord({
@@ -428,6 +445,23 @@ final class GraceChord {
 
   /// Heads, all pitched or all drums like the principal chord's.
   final Seq<Note> notes;
+
+  /// A copy with the given fields replaced.
+  GraceChord copyWith({EventId? id, Seq<Note>? notes}) => GraceChord(
+    id: id ?? this.id,
+    kind: kind,
+    value: value,
+    notes: notes ?? this.notes,
+  );
+}
+
+/// Which side of its principal a grace chord is on.
+enum GraceSide {
+  /// Before it, in [ChordEvent.graces].
+  before,
+
+  /// After it, in [ChordEvent.gracesAfter].
+  after,
 }
 
 /// How a grace chord is drawn and how much time it takes from its
